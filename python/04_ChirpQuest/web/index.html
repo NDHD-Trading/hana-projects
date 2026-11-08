@@ -1,0 +1,602 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChirpQuest</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="180x180" href="/icon.png"><!-- Safari can't use SVG icons -->
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>__CSS__</style>
+</head>
+<body>
+<div id="now-playing" role="status"></div>
+<div id="cq-toast" role="status"></div>
+<div id="times-up" class="modal-back times-up" hidden>
+    <div class="modal-card" role="alertdialog" aria-labelledby="times-up-title" style="text-align:center;">
+        <p style="font-size:3em;margin:0;">⏰</p>
+        <h2 id="times-up-title" style="margin:6px 0;">Time's up for today!</h2>
+        <p id="times-up-text"></p>
+        <div class="acct-actions">
+            <button class="big-btn" type="button" onclick="checkTime()">🔄 Check again</button>
+            <button class="link-btn" type="button" onclick="openParent()">👪 Manage Accounts (grown-ups only)</button>
+        </div>
+    </div>
+</div>
+<div id="screen-lock" class="modal-back times-up" hidden>
+    <div class="modal-card" role="alertdialog" aria-labelledby="lock-title" style="text-align:center;">
+        <p style="font-size:3em;margin:0;">🔒</p>
+        <h2 id="lock-title" style="margin:6px 0;">ChirpQuest is paused</h2>
+        <p class="small">A message from your grown-up:</p>
+        <p id="lock-text" class="lock-message"></p>
+        <div class="acct-actions">
+            <button class="big-btn" type="button" onclick="checkRules()">🔄 Check again</button>
+            <button class="link-btn" type="button" onclick="openParent()">👪 Manage Accounts (grown-ups only)</button>
+        </div>
+    </div>
+</div>
+<div id="account-modal" class="modal-back" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="account-title">
+        <button class="modal-x" type="button" onclick="closeAccount()" aria-label="Close">✕</button>
+        <h2 id="account-title"></h2>
+        <div id="account-body"></div>
+    </div>
+</div>
+<div class="bg-emoji" style="top:8%;left:4%;">🍃</div>
+<div class="bg-emoji" style="top:70%;left:90%;animation-delay:1.2s;">🍃</div>
+<div class="bg-emoji" style="top:40%;left:96%;animation-delay:2.4s;">☁️</div>
+
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="logo-area">
+            <div class="logo-badge">__LOGO__</div>
+            <div class="logo-text-wrap"><h1>ChirpQuest</h1><p>North Texas Bird Guide</p></div>
+        </div>
+        <nav class="nav-links">
+            <button class="nav-btn active" data-tab="welcome"><span class="emoji-icon">🏠</span> Welcome</button>
+            <button class="nav-btn" data-tab="chat"><span class="emoji-icon">💬</span> Ask Pip</button>
+            <button class="nav-btn" data-tab="book"><span class="emoji-icon">📖</span> Bird Book</button>
+            <button class="nav-btn" data-tab="checklist"><span class="emoji-icon">✅</span> Checklist</button>
+            <button class="nav-btn" data-tab="photoid"><span class="emoji-icon">📷</span> Photo ID</button>
+            <button class="nav-btn" data-tab="quiz"><span class="emoji-icon">🎯</span> Bird Quiz</button>
+            <button class="nav-btn" data-tab="puzzle"><span class="emoji-icon">🧩</span> Bird Puzzle</button>
+            <button class="nav-btn" data-tab="draw"><span class="emoji-icon">✏️</span> Draw Birds</button>
+            <button class="nav-btn" data-tab="showtime"><span class="emoji-icon">📺</span> Showtime</button>
+            <button class="nav-btn" data-tab="events"><span class="emoji-icon">📰</span> Events & News</button>
+            <button class="nav-btn" data-tab="count"><span class="emoji-icon">🐦</span> Bird Count <span class="nav-new live" id="count-live" hidden>LIVE</span></button>
+            <button class="nav-btn" data-tab="prizes"><span class="emoji-icon">🏆</span> Prizes</button>
+            <button class="nav-btn" data-tab="help"><span class="emoji-icon">❓</span> How can I help? <span class="nav-new">NEW</span></button>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+        <div class="content-container">
+            <div class="mode-bar">
+                <span class="small" id="mode-note"></span>
+                <span class="time-chip" id="time-left" hidden></span>
+                <label class="age-pick" title="Pip talks to match your age, and younger kids get easier quiz questions. Saved only in this browser.">🎂 Age
+                    <select id="age-pick"><option value="">Pick</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option value="13">13+</option></select></label>
+                <button class="mini-btn" id="account-btn" type="button">👤 Log in</button>
+                <div class="mode-switch" role="group" aria-label="Website mode">
+                    <button data-mode="demo" title="No account needed. Badges & Bird of the Day reset every time you refresh">🎬 Demo</button>
+                    <button data-mode="normal" title="Log in to save your progress; Bird of the Day changes daily">💾 Normal</button>
+                </div>
+            </div>
+            <!-- WELCOME -->
+            <section id="tab-welcome" class="tab-content active">
+                <div class="box">
+                    <div class="mascot-banner" id="banner">
+                        <div class="mascot-display" id="mascot-container" title="Click Pip to say hi!"></div>
+                        <div style="min-width:0;">
+                            <h2 id="banner-title" style="margin:0 0 5px 0;color:#0f766e;">Meet Pip the Cockatiel!</h2>
+                            <p id="banner-text" style="margin:0;color:#334155;font-size:0.95em;">Your official ChirpQuest guide. Ask Pip anything in the Ask Pip tab, or snap a bird photo in Photo ID! (Psst… click Pip to say hi.)</p>
+                            <p id="banner-next" class="small" style="margin:6px 0 0;"></p>
+                        </div>
+                        <div class="banner-photo" id="banner-photo"></div>
+                    </div>
+                    <h1 style="color:#0f766e;margin-top:0;">Welcome to ChirpQuest! 🐦</h1>
+                    <p class="muted">Explore <b id="bird-count">32</b> North Texas birds with real photos, live sightings, cartoons, games and an AI bird buddy.</p>
+
+                    <div class="welcome-grid">
+                        <div class="card span-2">
+                            <h2>📚 Bird Facts <button class="mini-btn card-action" onclick="loadFacts()">🔄 New facts</button></h2>
+                            <ul id="facts-list" class="facts-list"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></ul>
+                            <p class="small" style="margin:6px 0 0;">Real facts from Wikipedia, rewritten for kids by Pip ✨. Tap "All About Birds" to read more at the Cornell Lab.</p>
+                        </div>
+                        <div class="card center">
+                            <h2>🐦 Bird of the Day</h2>
+                            <div id="daily-art" class="daily-art"></div>
+                            <p id="daily-bird" style="font-weight:bold;font-size:1.05em;color:#0f766e;margin:6px 0 0;">Loading...</p>
+                            <p id="daily-extra" class="small" style="margin:2px 0 0;"></p>
+                            <div class="card-buttons">
+                                <button class="sound-btn" id="daily-ask" onclick="askAboutDailyBird()">💬 Ask Pip about it</button>
+                                <button class="sound-btn" id="daily-hear" onclick="hearDailyBird()">🔊 Hear it</button>
+                            </div>
+                        </div>
+                        <div class="card span-2">
+                            <h2>🔊 Bird Sounds <span class="small" style="margin-left:auto;">a live spectrogram, like Merlin's</span></h2>
+                            <canvas id="spectrogram" width="600" height="90"></canvas>
+                            <p id="sound-bird-name" style="font-weight:bold;margin:8px 0 0;color:#0f766e;">Press play to see a call as a picture!</p>
+                            <button class="sound-btn" onclick="playRandomBirdCall()">Play a Random Bird 🎵</button>
+                            <p class="small" id="sound-credit" style="margin:6px 0 0;">Real bird recordings shared by iNaturalist users — a different one each time you play.</p>
+                        </div>
+                        <div class="card">
+                            <h2>🌤️ Birding Weather</h2>
+                            <div id="weather-box" class="muted">Checking the sky…</div>
+                        </div>
+                    </div>
+
+                    <div class="card map-wrap">
+                        <h2>🗺️ Live Bird Map <span class="small" style="margin-left:auto;" id="map-status">loading sightings…</span></h2>
+                        <div class="map-controls">
+                            <button class="chip" data-days="1">Today</button>
+                            <button class="chip on" data-days="7">This week</button>
+                            <button class="chip" data-days="30">This month</button>
+                            <button class="chip" id="book-only-chip">⭐ Bird Book birds only</button>
+                            <button class="chip" id="near-me-chip">📍 Near me</button>
+                        </div>
+                        <div class="map-grid">
+                            <div id="bird-map"></div>
+                            <div>
+                                <h3 style="margin:0 0 8px;color:#0f766e;font-size:1em;">🏅 Most-seen birds</h3>
+                                <ul class="top-list" id="top-list"><div class="skeleton"></div><div class="skeleton"></div></ul>
+                                <p class="small">📍 Pins with a bird face are Bird Book birds; gray <b>?</b> pins are other birds. Tap any pin to see the photo. ⭐ Orange bars = in your Bird Book. Every pin is a real sighting someone photographed and shared on iNaturalist.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ASK PIP -->
+            <section id="tab-chat" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">💬 Chat with Pip</h2>
+                    <div class="chat-box" id="chat-container">
+                        <div class="chat-msg bot-msg">Chirp chirp! I'm Pip the Cockatiel! Ask me anything about North Texas birds!</div>
+                    </div>
+                    <div class="chat-suggest pip-room">
+                        <button class="mini-btn" onclick="askPip('Why do birds migrate?')">Why do birds migrate?</button>
+                        <button class="mini-btn" onclick="askPip('How can I attract hummingbirds to my yard?')">Attract hummingbirds?</button>
+                        <button class="mini-btn" onclick="askPip('Which North Texas bird is the fastest?')">Fastest bird?</button>
+                        <button class="mini-btn" onclick="askPip('How do owls see at night?')">Owl night vision?</button>
+                    </div>
+                    <div class="chat-controls pip-perch">
+                        <div class="perched-pip pip-calm" id="chat-pip" aria-hidden="true"></div><!-- Pip stands on the question box -->
+                        <input type="text" id="user-input" class="chat-input" placeholder="Type your bird question here..." onkeydown="if(event.key==='Enter') sendChatMessage()">
+                        <button class="chat-send-btn" id="send-btn" type="button" onclick="sendChatMessage()">Send</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- BIRD BOOK -->
+            <section id="tab-book" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">📖 North Texas Field Guide (<span class="bird-total">32</span> Species)</h2>
+                    <p class="muted">Cartoon drawings with real Creative-Commons photos. Tap a picture to switch between them. 📅 shows the months people spot each bird in Texas.</p>
+                    <div class="book-tools">
+                        <input id="book-search" class="search-input" placeholder="🔍 Search birds… (try 'red' or 'owl')">
+                        <button class="chip on" data-habitat="all">All</button>
+                        <button class="chip" data-habitat="backyard">🏡 Backyard</button>
+                        <button class="chip" data-habitat="water">💧 Water</button>
+                        <button class="chip" data-habitat="open">🌾 Fields & Sky</button>
+                        <button class="chip" data-habitat="night">🌙 Night</button>
+                    </div>
+                    <p class="small" id="month-note" style="margin:12px 0 0;"></p>
+                    <nav class="book-pager" id="book-pager-top" aria-label="Bird Book pages"></nav>
+                    <div class="book-container" id="bird-grid"></div>
+                    <nav class="book-pager" id="book-pager-bottom" aria-label="Bird Book pages"></nav>
+                </div>
+            </section>
+
+            <!-- PHOTO ID -->
+            <section id="tab-photoid" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">📷 Pip's Photo ID</h2>
+                    <p class="muted">Took a bird picture, or drew one? Pip uses Google Gemini AI to guess which bird it is (any bird, not just the Bird Book), just like Merlin's Photo ID. Your picture is shrunk first and is only sent to Gemini to ask.</p>
+                    <div class="quiz-modes" style="align-items:center;">
+                        <b style="color:#0f766e;">This picture is:</b>
+                        <button class="chip on" data-id-kind="bird">📷 A real bird</button>
+                        <button class="chip" data-id-kind="drawing">✏️ My drawing</button>
+                        <button class="chip" data-id-kind="other">❓ Something else</button>
+                    </div>
+                    <div class="id-grid">
+                        <label class="drop-zone" id="drop-zone">
+                            <input type="file" id="photo-input" accept="image/*" style="display:none">
+                            <span style="font-size:3em;" id="drop-emoji">📸</span>
+                            <b id="drop-text">Tap to choose a photo, or drop one here</b>
+                            <img id="id-preview" alt="Your bird photo">
+                        </label>
+                        <div class="id-result" id="id-result">
+                            <h3>How it works</h3>
+                            <ol class="muted" style="font-size:0.9em;padding-left:18px;">
+                                <li>Choose what kind of picture it is: a real bird, your drawing, or something else.</li>
+                                <li>Pick a picture (or try a sample) and press <b>Identify!</b></li>
+                                <li>Pip tells you the bird and the clues it used. For drawings, you get a "looks-like" score. Every different Bird Book bird you draw that scores 60+ counts toward the 🎨 Master Artist badge!</li>
+                            </ol>
+                        </div>
+                    </div>
+                    <div class="pip-perch" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:104px;"><!-- the gap above is Pip's room -->
+                        <div class="perched-pip pip-calm" id="photo-pip" aria-hidden="true"></div><!-- Pip stands on the Identify button -->
+                        <button class="big-btn" id="identify-btn" onclick="identifyPhoto()" disabled>🔍 Identify!</button>
+                        <button class="big-btn alt" id="sample-btn" onclick="loadSamplePhoto()">🎲 Try a sample photo</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- QUIZ -->
+            <section id="tab-quiz" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">🎯 Bird Quiz</h2>
+                    <p class="muted">Can you name the bird? Photos and Cartoons have 10 questions; Sounds has 8 real recordings. Get 8/8 in Sounds five times to earn the 👂 <b>Owl Ears</b> badge!
+                        <b>🎲 Mix it up</b> has 10 different kinds of questions: dropdowns, put it in order, type the name, habitats, male or female and more. Best score so far: <b id="quiz-best">0</b></p>
+                    <div class="quiz-modes">
+                        <button class="big-btn" onclick="startQuiz('photo')">📸 Real Photos</button>
+                        <button class="big-btn warm" onclick="startQuiz('cartoon')">🎨 Cartoons</button>
+                        <button class="big-btn alt" onclick="startQuiz('sound')">🔊 Sounds</button>
+                        <button class="big-btn" style="background:#8b5cf6;" onclick="startQuiz('mix')">🎲 Mix it up</button>
+                    </div>
+                    <div class="quiz-stage" id="quiz-stage">
+                        <p style="font-size:3em;margin:20px 0 0;">🐦❓</p>
+                        <p class="muted">Pick a mode to start!</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PUZZLE -->
+            <section id="tab-puzzle" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">🧩 Bird Puzzles</h2>
+                    <p class="muted">Pick a puzzle! Solve 5 (any kind) to earn the 🧩 <b>Puzzle Pro</b> badge. Puzzles solved: <b id="puzzle-solved-count">0</b></p>
+                    <div class="quiz-modes">
+                        <button class="chip on" data-pz-mode="picture">🖼️ Mystery Bird</button>
+                        <button class="chip" data-pz-mode="sexes">♂️♀️ Male &amp; Female</button>
+                        <button class="chip" data-pz-mode="life">🥚 Life Cycle</button>
+                    </div>
+                    <div id="pz-match" hidden>
+                        <p class="muted" id="match-help" style="margin-bottom:0;"></p>
+                        <div class="quiz-modes" id="match-sizes">
+                            <button class="chip on" data-mt-size="3">Easy: 3 pairs</button>
+                            <button class="chip" data-mt-size="4">Medium: 4 pairs</button>
+                            <button class="chip" data-mt-size="5">Hard: 5 pairs</button>
+                        </div>
+                        <div class="match-area" id="match-area">
+                            <svg class="match-lines" id="match-lines" aria-hidden="true"></svg>
+                            <div class="match-col" id="match-left"></div>
+                            <div class="match-col" id="match-right"></div>
+                        </div>
+                        <div class="match-bar">
+                            <button class="big-btn" type="button" id="match-submit" onclick="checkMatch()" disabled>✅ Submit</button>
+                            <button class="big-btn alt" type="button" onclick="clearMatchLines()">🧽 Clear lines</button>
+                            <button class="big-btn warm" type="button" onclick="newMatch()">🔄 New puzzle</button>
+                        </div>
+                        <div id="match-message" class="muted" style="margin-top:12px;" role="status"></div>
+                        <p class="small" id="match-credits"></p>
+                    </div>
+                    <div id="pz-life" hidden>
+                        <p class="muted" style="margin-bottom:0;">A bird's life goes around in a <b>circle</b>! Put the 5 stages around the circle in the right order, following the arrows ↻.
+                            Click a stage, then click a spot on the circle. It's a circle, so you can start anywhere! Then press <b>✅ Submit</b>.</p>
+                        <div class="life-circle" id="life-circle"></div>
+                        <div class="life-tray" id="life-tray"></div>
+                        <p class="small" id="life-hint" role="status" style="text-align:center;min-height:1.4em;"></p>
+                        <div class="match-bar" style="justify-content:center;">
+                            <button class="big-btn" type="button" id="life-submit" onclick="checkLife()" disabled>✅ Submit</button>
+                            <button class="big-btn warm" type="button" onclick="newLifeCircle()">🔄 Start over</button>
+                        </div>
+                        <div id="life-message" class="muted" style="margin-top:12px;" role="status"></div>
+                        <p class="small" id="life-credits"></p>
+                    </div>
+                    <div id="pz-picture">
+                    <p class="muted" style="margin-bottom:0;">A bird picture got scrambled! Tap two tiles to swap them. Put every tile back to reveal the mystery bird.</p>
+                    <div class="quiz-modes">
+                        <button class="chip on" data-pz-pic="photo">📸 Real photo</button>
+                        <button class="chip" data-pz-pic="cartoon">🎨 Cartoon</button>
+                        <span style="width:10px;"></span>
+                        <button class="chip on" data-pz-size="3">Easy 3×3</button>
+                        <button class="chip" data-pz-size="4">Medium 4×4</button>
+                        <button class="chip" data-pz-size="5">Hard 5×5</button>
+                    </div>
+                    <div class="puzzle-layout">
+                        <canvas id="puzzle-board" width="600" height="600" aria-label="Bird puzzle board"></canvas>
+                        <div class="puzzle-side">
+                            <h3 style="margin:0;color:#0f766e;" id="puzzle-title">Who is the mystery bird? 🤔</h3>
+                            <div class="puzzle-stats">
+                                <div><b id="pz-moves">0</b>swaps</div>
+                                <div><b id="pz-time">0:00</b>time</div>
+                                <div><b id="pz-place">0/9</b>in place</div>
+                            </div>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                <button class="big-btn" onclick="newPuzzle()">🧩 New puzzle</button>
+                                <button class="big-btn alt" id="pz-peek" onpointerdown="peekPuzzle(true)" onpointerup="peekPuzzle(false)" onpointerleave="peekPuzzle(false)">👀 Hold to peek</button>
+                            </div>
+                            <div id="puzzle-message" class="muted" style="margin-top:12px;">Tip: tiles that are in the right spot get a green check ✅.</div>
+                        </div>
+                    </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- DRAW BIRDS -->
+            <section id="tab-draw" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">✏️ How to Draw Birds</h2>
+                    <p class="muted">Draw any Bird Book bird in a few easy steps, using ChirpQuest's cartoons as your guide. The <b style="color:#0ea5e9;">blue lines</b> show what to draw next. When you finish, take a photo of your drawing and send it to <b>Photo ID → ✏️ My drawing</b>. Every different bird that scores 60+ counts toward the 🎨 <b>Master Artist</b> badge.</p>
+                    <div class="book-tools">
+                        <input id="draw-search" class="search-input" style="flex:0 1 240px;" type="search" autocomplete="off" placeholder="🔍 Type a bird's name" aria-label="Search for a bird" oninput="fillDrawPick()">
+                        <select id="draw-pick" class="search-input" style="flex:0 1 300px;" aria-label="Pick a bird" onchange="renderDrawGuide(this.value)"></select>
+                        <button class="big-btn alt" onclick="pickRandomDrawing()">🎲 Random bird</button>
+                        <button class="big-btn" onclick="openTab('photoid'); setIdKind('drawing');">📸 Check my drawing</button>
+                    </div>
+                    <div class="draw-steps" id="draw-steps"></div>
+                    <p class="muted" style="margin-top:16px;">🎨 Master Artist: <b id="art-count">0</b>/10 different birds drawn <span id="art-gallery" class="small"></span></p>
+                </div>
+            </section>
+
+            <!-- CHECKLIST -->
+            <section id="tab-checklist" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">✅ North Texas Bird Log & Checklist</h2>
+                    <p class="muted"><span id="checklist-help"></span> <b id="checklist-count">0</b> / <span class="bird-total">32</span> different birds spotted<span id="checklist-sightings"></span>.</p>
+                    <p class="small" id="month-note-checklist" style="margin:0;"></p>
+                    <div class="progress-bar-outer"><div class="progress-bar-inner" id="checklist-progress-bar" style="width:0%;"></div></div>
+                    <div class="checklist-grid" id="checklist-container"></div>
+                </div>
+            </section>
+
+            <!-- RESEARCH (opens from 🔎 Research this bird under every Bird Book bird; no menu button) -->
+            <section id="tab-research" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">🔎 Research a Bird</h2>
+                    <div class="events-bar">
+                        <label class="small">Bird: <select id="research-pick" class="mini-input" style="width:auto;max-width:100%;"></select></label>
+                        <button class="mini-btn" type="button" onclick="openTab('book')">📖 Back to the Bird Book</button>
+                    </div>
+                    <div id="research-body"><p class="muted">Pick a bird to research!</p></div>
+                </div>
+            </section>
+
+            <!-- BIRD COUNT -->
+            <section id="tab-count" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">🐦 Bird Count</h2>
+                    <div id="count-status" class="count-status">Loading…</div>
+                    <div class="count-grid" id="count-grid" hidden>
+                        <div class="card">
+                            <h2>🏅 Top spotters</h2>
+                            <div class="section-pip-row count-pip-row"><div class="section-pip" id="count-pip" aria-hidden="true"></div>
+                                <p class="count-pip-say" id="count-pip-say" aria-live="polite">Log a bird and I'll cheer for you! 🐦</p></div>
+                            <p class="small">Score = how many <b>different</b> birds you log during the count. More sightings breaks a tie.</p>
+                            <ol class="count-board" id="count-board"></ol>
+                            <div id="count-log"></div>
+                        </div>
+                        <div class="card">
+                            <h2>💬 Count chat</h2>
+                            <div class="chat-box count-chat" id="count-chat"></div>
+                            <div class="chat-controls" id="count-chat-controls">
+                                <input type="text" id="count-input" class="chat-input" maxlength="200" placeholder="Tell everyone about a bird you saw…" onkeydown="if(event.key==='Enter') sendCountChat()">
+                                <button class="chat-send-btn" id="count-send" type="button" onclick="sendCountChat()">Send</button>
+                            </div>
+                            <p class="small">🧐 Pip checks every message first: it only sends messages about birds, makes them kid-friendly, and takes out names, places and phone numbers.</p>
+                        </div>
+                    </div>
+                    <details class="count-history" id="count-history" ontoggle="if(this.open) loadCountHistory()">
+                        <summary>📜 History of Bird Count</summary>
+                        <div id="count-history-list"><p class="small">Loading…</p></div>
+                    </details>
+                </div>
+            </section>
+
+            <!-- EVENTS & NEWS -->
+            <section id="tab-events" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">📰 Bird Events & News</h2>
+                    <p class="muted">Real bird walks, bird counts and nature programs near you, plus bird news Pip picked for kids.
+                        Always go with a grown-up, and check the event's page before you go!</p>
+                    <div class="events-bar">
+                        <label class="small">📍 Near <select id="events-place" class="mini-input"></select></label>
+                        <button class="chip" id="events-near-me" type="button">📍 Near me</button>
+                        <label class="small">within <select id="events-miles" class="mini-input" style="width:auto;">
+                            <option value="15">15 miles</option><option value="30">30 miles</option><option value="60" selected>60 miles</option><option value="9999">any distance</option></select></label>
+                        <label class="small"><input type="checkbox" id="events-kids"> 👨‍👩‍👧 Family & kids only</label>
+                    </div>
+                    <h3 class="events-head">📅 Upcoming events</h3>
+                    <div class="events-list" id="events-list">Loading…</div>
+                    <h3 class="events-head">🗞️ Bird news</h3>
+                    <div class="events-list" id="news-list">Loading…</div>
+                    <p class="small">Events from <a href="https://www.audubon.org/events?state=Texas" target="_blank" rel="noopener">audubon.org</a>
+                        and <a href="https://www.heardmuseum.org/second-saturday-bird-walks/" target="_blank" rel="noopener">heardmuseum.org</a> ·
+                        news from Google News, picked by Pip · 📍 Near me stays on your computer.</p>
+                </div>
+            </section>
+
+            <!-- SHOWTIME -->
+            <section id="tab-showtime" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">📺 Showtime: Bird Videos
+                        <button class="mini-btn" style="margin-left:auto;font-size:0.6em;" onclick="loadVideos()">🔀 Shuffle videos</button></h2>
+                    <p class="muted">A new mix of bird videos from the Cornell Lab and Nat Geo Kids every time you visit, plus a live bird cam!</p>
+                    <div id="live-cam"></div>
+                    <div class="video-grid" id="video-grid"></div>
+                </div>
+            </section>
+
+            <!-- PRIZES -->
+            <section id="tab-prizes" class="tab-content">
+                <div class="box">
+                    <h2 class="tab-title">🏆 Prizes & Badges</h2>
+                    <p class="muted">Unlock badges by spotting birds, acing the quiz, and solving a Photo ID!</p>
+                    <div class="badge-grid" id="badge-grid"></div>
+                </div>
+            </section>
+
+            <!-- ❓ HOW CAN I HELP? (for new visitors: how to use ChirpQuest, ask Pip about the website, send the team an idea) -->
+            <section id="tab-help" class="tab-content">
+                <div class="box">
+                    <div class="help-hero">
+                        <div class="mascot-display help-pip" id="help-pip" title="Hi, I'm Pip!"></div>
+                        <div class="help-bubble">
+                            <h2 class="tab-title" style="margin:0 0 4px;">❓ How can I help?</h2>
+                            <p style="margin:0;">Hi, I'm Pip, the ChirpQuest cockatiel! New here? Read how ChirpQuest works, ask me about
+                                anything on the website, or tell the ChirpQuest team how to make it even better. 🐦</p>
+                            <button class="big-btn" type="button" style="margin-top:10px;" onclick="startTour()">🎬 Show me the demo tour</button>
+                        </div>
+                    </div>
+                    <p class="help-notice" role="note">🚧 ChirpQuest is still under development and can make mistakes. If you are concerned about
+                        anything, please tell the ChirpQuest team through
+                        <a href="#help" onclick="event.preventDefault(); $('feedback-text').scrollIntoView({behavior:'smooth', block:'center'}); $('feedback-text').focus({preventScroll:true});">💡 How can we improve?</a></p>
+                    <div class="help-grid">
+                        <div class="card help-howto">
+                            <h2>📖 How to use ChirpQuest</h2>
+                            <p>ChirpQuest is your guide to the birds of North Texas! Pick a button in the menu on the left:</p>
+                            <ul>
+                                <li><b>🏠 Welcome</b>: today's Bird of the Day, bird facts, bird sounds, the birding weather and a live map of birds people saw nearby.</li>
+                                <li><b>📖 Bird Book</b>: 95 North Texas birds. Tap a picture to see a real photo, press 🔊 to hear it, and open <b>🔍 How to ID it</b>.</li>
+                                <li><b>✅ Checklist</b>: saw a bird outside? Check it off!</li>
+                                <li><b>💬 Ask Pip</b>: ask me any bird question.</li>
+                                <li><b>📷 Photo ID</b>: show me a bird photo (or your drawing!) and I'll guess the bird.</li>
+                                <li><b>🎯 Quiz</b>, <b>🧩 Puzzle</b> and <b>✏️ Draw Birds</b>: play and learn.</li>
+                                <li><b>🏆 Prizes</b>: earn badges as you go.</li>
+                            </ul>
+                            <p><b>🎬 Demo or 💾 Normal?</b> (top right) Demo is for trying things out: everything starts over when you refresh.
+                                Normal saves your birds and badges to your own account. Press <b>👤</b> to sign up, and don't use your real name.</p>
+                            <p class="small">🌳 Going outside to look for birds? Always bring a grown-up!</p>
+                        </div>
+                        <div class="card help-safety" id="help-safety">
+                            <h2>🛡️ Bird safety</h2>
+                            <p>Birds are wild animals, so watch them from a distance: use binoculars or a camera zoom instead of walking
+                                up close, and never chase them. Stay away from nests, because a scared parent bird might leave its eggs.
+                                Don't pick up baby birds either. Many of them are just learning to fly, and their parents are close by.
+                                If a bird looks hurt or sick, don't touch it: tell a grown-up, who can call a wildlife rehabilitator.
+                                Never feed wild birds bread or chips. Seeds, fruit and fresh water are much better for them.
+                                Wash your hands after filling a bird feeder or birdbath, keep cats indoors, and put stickers on big
+                                windows so birds don't fly into them. And keep yourself safe too: always go birding with a grown-up,
+                                never look at the sun through binoculars, and watch where you walk! 🐦</p>
+                        </div>
+                        <div class="card">
+                            <h2>💬 Ask Pip about the website</h2>
+                            <div class="chat-box help-chat" id="help-chat">
+                                <div class="chat-msg bot-msg">Ask me how anything on ChirpQuest works, like "How do I earn badges?" (Bird questions go in 💬 Ask Pip.)</div>
+                            </div>
+                            <div class="chat-suggest">
+                                <button class="mini-btn" type="button" onclick="askHelp('How do I earn badges?')">How do I earn badges?</button>
+                                <button class="mini-btn" type="button" onclick="askHelp('What is the difference between Demo and Normal mode?')">Demo or Normal?</button>
+                                <button class="mini-btn" type="button" onclick="askHelp('How do I make an account?')">Make an account?</button>
+                                <button class="mini-btn" type="button" onclick="askHelp('What is a Bird Count?')">What's a Bird Count?</button>
+                            </div>
+                            <div class="chat-controls">
+                                <input type="text" id="help-input" class="chat-input" maxlength="500" placeholder="How do I…?" onkeydown="if(event.key==='Enter') askHelp()">
+                                <button class="chat-send-btn" id="help-send" type="button" onclick="askHelp()">Ask</button>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <h2>💡 How can we improve?</h2>
+                            <p class="small">Got an idea, found a bug, or want a new bird in the Bird Book? Tell the ChirpQuest team!
+                                Only the team reads these. Please don't write your real name, address, phone number or email.</p>
+                            <textarea id="feedback-text" class="research-draft" rows="5" maxlength="1000" placeholder="I think ChirpQuest would be even better if…"></textarea>
+                            <div class="row" style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;">
+                                <button class="big-btn" type="button" id="feedback-send" onclick="sendFeedback()">📨 Send to the ChirpQuest team</button>
+                                <span class="small" id="feedback-note" role="status"></span>
+                            </div>
+                        </div>
+                        <div class="card help-history" id="help-history">
+                            <h2>📜 A little history of ChirpQuest</h2>
+                            <h3>🤫 Did you know?</h3>
+                            <ul class="history-facts">
+                                <li>🧒 <b>Hana</b> started building ChirpQuest at <b>age 11</b>!</li>
+                                <li>🤝 ChirpQuest is a <b>team effort</b>: Hana builds it with help from her parents and AI helpers like Claude and other AI models.</li>
+                                <li>🐦 Pip is based on a real cockatiel: Hana's pet cockatiel, <b>Krish</b>!</li>
+                                <li>🎨 ChirpQuest's teal-and-mint colors are Hana's <b>favorite color scheme</b>.</li>
+                                <li>🌈 The very first logo was a <b>rainbow wing</b> (see it below!).</li>
+                                <li>🐦‍⬛ ChirpQuest was going to have <b>more mascots</b>, and it still might! One that hasn't been lost to time is <b>Ravi the Raven</b>.</li>
+                                <li>🗺️ The bird sightings map happened <b>by accident</b>! Hana asked for a "map" when she meant a <b>migration map</b>.</li>
+                            </ul>
+                            <h3>🦴 Fossil messages</h3>
+                            <p class="small">Real messages Hana typed while building early ChirpQuest, dug up by Hana herself.</p>
+                            <ul class="history-facts">
+                                <li>🐦‍⬛ "Ravi the raven is just not working out." <span class="small">The oldest fossil found so far!</span></li>
+                                <li>📖 "...check the bird book tab to see all 16 North Texas species, but it does that all the time..." <span class="small">The Bird Book had 16 birds then. It has 95 now!</span></li>
+                                <li>🔍 "I can't look for anything. It's 225 lines." <span class="small">ChirpQuest has grown to thousands of lines since then.</span></li>
+                                <li>⚫ "...the last time someone said the animations look pretty good, it was a black blob." <span class="small">An AI said it looked good. It did not.</span></li>
+                                <li>⌨️ "How do I argue this?" <span class="small">A typo for "How do I run this?"</span></li>
+                                <li>💥 "Could not open requirements file." <span class="small">A classic error from the early days.</span></li>
+                            </ul>
+                            <div class="history-pics">
+                                <figure><img src="/history/old_pip_aug_2026.png" alt="The first Pip: a shaded, 3D-style gray cockatiel" loading="lazy">
+                                    <figcaption>The first Pip (Aug 2026)</figcaption></figure>
+                                <figure><div class="history-pip-now" id="history-pip-now"></div>
+                                    <figcaption>Pip today</figcaption></figure>
+                                <figure><img src="/history/old_logo_aug_2026.png" alt="The first ChirpQuest logo: a rainbow wing" loading="lazy">
+                                    <figcaption>The first logo: a rainbow wing 🌈</figcaption></figure>
+                                <figure class="history-wide"><img src="/history/old_birds_aug_2026.png" alt="The first cartoon birds: round, shaded potato-shaped birds" loading="lazy">
+                                    <figcaption>The first cartoon birds (we call them the "potato birds" 🥔🐦)</figcaption></figure>
+                            </div>
+                            <p class="small">More stories (and photos) from the ChirpQuest team are coming soon.</p>
+                            <div class="history-cols">
+                                <div>
+                                    <h3>🗓️ How ChirpQuest grew</h3>
+                                    <ul class="history-timeline">
+                                        <li><b>Aug 27, 2026</b>: the very first ChirpQuest! 16 birds, 5 badges, and Pip answered in 10 to 50 words.</li>
+                                        <li><b>Sep 5</b>: Pip got a new personality: a patient bird expert who answers in 2 to 4 full sentences, and says "I'm still learning" instead of guessing. His eyes started to blink, too.</li>
+                                        <li><b>Oct 24</b>: the big upgrade day: 55, then 73, then 95 birds! Cartoon birds, the live bird map, Photo ID, the quiz, the puzzle, drawing guides, real bird recordings and the Pip Badge logo.</li>
+                                        <li><b>Oct 25</b>: your own account (💾 Normal mode), and 👪 Manage Accounts for grown-ups.</li>
+                                        <li><b>Oct 28</b>: parent rules for each kid, and Pip started checking sightings.</li>
+                                        <li><b>Oct 30</b>: families, 🔎 Research this bird, 🐦 Bird Count and 📰 Events &amp; News.</li>
+                                        <li><b>Nov 3</b>: this ❓ How can I help? page, the 🎬 demo tour, 🔍 How to ID it, scientific names, 6 new badges and 📜 History of Bird Count.</li>
+                                    </ul>
+                                </div>
+                                <div>
+                                    <h3>📈 Then and now</h3>
+                                    <table class="history-table">
+                                        <tr><th></th><th>First version (Aug 27)</th><th>Now (Nov 3)</th></tr>
+                                        <tr><td>🐦 Birds</td><td>16</td><td>95</td></tr>
+                                        <tr><td>🏅 Badges</td><td>5</td><td>20</td></tr>
+                                        <tr><td>💬 Pip's answers</td><td>10 to 50 words</td><td>2 to 4 full sentences</td></tr>
+                                        <tr><td>🤖 AI models</td><td>1</td><td>A team of models, plus a backup key</td></tr>
+                                        <tr><td>📋 Sections</td><td>6: 🏠 Welcome, 💬 Ask Pip, 📖 Bird Book, ✅ Checklist, 📺 Showtime, 🏆 Prizes</td>
+                                            <td>13: all 6, plus 📷 Photo ID, 🎯 Bird Quiz, 🧩 Bird Puzzle, ✏️ Draw Birds, 📰 Events &amp; News,
+                                                🐦 Bird Count and ❓ How can I help? (and the 🔎 Research page)</td></tr>
+                                    </table>
+                                    <h3>🤖 Pip's AI brains (Google Gemini models)</h3>
+                                    <table class="history-table">
+                                        <tr><th>Model</th><th>Speed</th><th>What it does</th></tr>
+                                        <tr><td>gemini-flash-latest</td><td>?</td><td>The only model in the first versions (Aug–Sep)</td></tr>
+                                        <tr><td>gemini-3.6-flash</td><td>🐇 about 3 s</td><td>Pip tries it first for chats and Photo ID</td></tr>
+                                        <tr><td>gemini-3.8-flash</td><td>🐢 very slow</td><td>The newest: Pip tried it first until Nov 8, but kids were waiting too long, so now it's his last try</td></tr>
+                                        <tr><td>gemini-3.1-flash-lite</td><td>⚡ about 2 s</td><td>Quick jobs: checking Bird Count chat, picking bird news, writing bird facts</td></tr>
+                                    </table>
+                                    <p class="small">If one model is busy or out of free uses, Pip moves on to the next one, and then to a backup key.
+                                        Some day ChirpQuest might have its very own AI!</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+    <div class="pip-buddy" id="pip-buddy" aria-hidden="true"></div><!-- 🐦 Pip pops up here to react -->
+</div>
+
+<!-- 🎬 Demo tour: Pip on the side explains each section in a speech bubble (starts from ❓ How can I help?) -->
+<div class="tour-shade" id="tour-shade-top" hidden></div><div class="tour-shade" id="tour-shade-bottom" hidden></div>
+<div class="tour-shade" id="tour-shade-left" hidden></div><div class="tour-shade" id="tour-shade-right" hidden></div>
+<div class="tour-hole" id="tour-hole" hidden></div>
+<div class="tour" id="tour" role="dialog" aria-label="ChirpQuest demo tour" hidden>
+    <div class="tour-pip" id="tour-pip"></div>
+    <div class="tour-bubble" id="tour-bubble" aria-live="polite">
+        <div class="small" id="tour-step"></div>
+        <h3 class="tour-title" id="tour-title"></h3>
+        <p class="tour-text" id="tour-text"></p>
+        <div class="tour-btns">
+            <button class="mini-btn" type="button" id="tour-back" onclick="tourGo(-1)">◀ Back</button>
+            <button class="big-btn" type="button" id="tour-next" onclick="tourGo(1)">Next ▶</button>
+            <button class="link-btn" type="button" id="tour-stop" onclick="endTour()">✖ Stop the tour</button>
+        </div>
+    </div>
+</div>
+
+<script>__JS__</script>
+</body>
+</html>

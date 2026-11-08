@@ -13,6 +13,8 @@ __pycache__/
 *.pyc
 # ChirpQuest's saved iNaturalist season data (re-downloaded automatically)
 season_cache.json
+# ChirpQuest's saved fun facts (made again automatically)
+fact_cache.json
 .ipynb_checkpoints/
 
 # ================= Arduino build output =================
