@@ -17,6 +17,7 @@ let mode=store("chirpquest_mode", "demo");
 let account=null;  // {username} while logged in
 const pkey=name=>(mode==="normal"&&account ? "user-"+account.username : "demo")+"-"+name;  // e.g. which badges already got confetti
 let checkedSet, seenCounts, quizBest, photoIds, puzzlesSolved, artSet, owlEars, countMedals, researchSet, bestStreak;
+let progressReady=false, prizeList=null, earnedBefore=null;  // for watchForNewBadges()
 // checkedSet = Bird Book birds spotted at least once · seenCounts = {bird id: times seen} (Normal only)
 // artSet = Bird Book birds drawn well (Master Artist) · owlEars = perfect 8/8 Sound quizzes
 // countMedals = Bird Counts joined and 🥇🥈🥉 places (Normal only)
@@ -29,15 +30,28 @@ function kindCount(kind){  // ❄️ winter / ☀️ summer visitors, 💧 water
     return [...checkedSet].filter(id=>{ const b=birdById[id]; return b && (kind==="winter"||kind==="summer" ? b.visitor===kind : b.habitat===kind); }).length;
 }
 async function loadProgress(){
-    blankProgress();
-    if(mode!=="normal") return;
-    try{
+    progressReady=false; blankProgress();
+    if(mode==="normal") try{
         const d=await getJSON("/api/progress");
-        if(d.error) return;
-        seenCounts=d.seen; checkedSet=new Set(Object.keys(d.seen));
-        quizBest=d.quiz_best; photoIds=d.photo_ids; puzzlesSolved=d.puzzles; artSet=new Set(d.art); owlEars=d.owl_ears; countMedals=d.counts;
-        researchSet=new Set(d.research||[]); bestStreak=d.streak||0;
+        if(!d.error){
+            seenCounts=d.seen; checkedSet=new Set(Object.keys(d.seen));
+            quizBest=d.quiz_best; photoIds=d.photo_ids; puzzlesSolved=d.puzzles; artSet=new Set(d.art); owlEars=d.owl_ears; countMedals=d.counts;
+            researchSet=new Set(d.research||[]); bestStreak=d.streak||0;
+        }
     }catch(e){}
+    earnedBefore=null; progressReady=true;  // badges you already have don't make Pip dance
+}
+function badgeHave(b){  // how far along you are for one badge
+    return {quiz:quizBest, photoid:photoIds, puzzle:puzzlesSolved, art:artSet.size, owlears:owlEars, ...countMedals,
+            research:researchSet.size, streak:bestStreak, winter:kindCount("winter"), summer:kindCount("summer"),
+            water:kindCount("water"), night:kindCount("night")}[b.type] ?? checkedSet.size;
+}
+function watchForNewBadges(){  // 💃 any badge, however you earned it, makes Pip dance
+    if(!progressReady || !prizeList || !allBirds.length) return;
+    const taken=mode==="normal" ? parentRules.revoked_badges : [];
+    const earned=new Set(prizeList.filter(b=>badgeHave(b)>=b.goal && !taken.includes(b.id)).map(b=>b.id));
+    if(earnedBefore && [...earned].some(id=>!earnedBefore.has(id))) pipReact("dance",3500);
+    earnedBefore=earned;
 }
 function saveProgress(){  // Demo progress only lives in this page; Normal progress goes to your account
     if(mode!=="normal") return;
@@ -75,6 +89,8 @@ function buildPipBuddy(svgText){
         <g class="bud-extra bud-zzz" font-size="15" font-weight="700" fill="#0f766e"><text x="96" y="34">z</text><text x="104" y="28">Z</text><text x="100" y="22">z</text></g>`);
     for(const ev of ["pointerdown","keydown","scroll"]) addEventListener(ev,pipStillHere,{passive:true,capture:true});
     pipStillHere();
+    getJSON("/api/prizes").then(list=>{ prizeList=list; }).catch(()=>{});
+    setInterval(watchForNewBadges,2000);
 }
 function pipReact(move, ms=2200){  // ms=0: stays until something else happens
     const host=$("pip-buddy");
@@ -1790,7 +1806,7 @@ function solvePuzzle(){
         ${puzzlesSolved===5?"<br><b>🧩 You unlocked the Puzzle Pro badge!</b>":puzzlesSolved<5?`<br>${5-puzzlesSolved} more for the Puzzle Pro badge.`:""}
         <div class="card-buttons" style="justify-content:flex-start;"><button class="mini-btn" onclick="playBirdCall(birdById['${b.id}'])">🔊 Hear its call</button>
         <button class="mini-btn" onclick="newPuzzle()">🧩 Next puzzle</button></div>${pz.credit?`<p class="small">${esc(pz.credit)}</p>`:""}`;
-    fireConfetti($("puzzle-message")); pipReact(puzzlesSolved===5?"dance":"nod",3000);
+    fireConfetti($("puzzle-message")); pipReact("nod",1900);
 }
 function puzzleProNote(){
     return puzzlesSolved===5 ? "<br><b>🧩 You unlocked the Puzzle Pro badge!</b>"
@@ -1916,7 +1932,7 @@ function checkMatch(){
         $("match-message").innerHTML=`<b>🎉 All ${total} right!</b> `+(mt.mode==="life" ? LIFE_FACT
             : "💡 In lots of birds, the females are plainer colors, which helps them hide while they sit on the nest.")
             +puzzleProNote()+`<div class="card-buttons" style="justify-content:flex-start;"><button class="mini-btn" type="button" onclick="newMatch()">🔄 Next puzzle</button></div>`;
-        fireConfetti($("match-message")); pipReact(puzzlesSolved===5?"dance":"nod",3000);
+        fireConfetti($("match-message")); pipReact("nod",1900);
     }else{
         $("match-message").innerHTML=`<b>${good} / ${total} right.</b> The <b style="color:#dc2626;">red dashed lines</b> are wrong. Click the cards to fix them, then press ✅ Submit again.
             <div class="card-buttons" style="justify-content:flex-start;"><button class="mini-btn" type="button" onclick="showMatchAnswers()">👀 Show me the answers</button></div>`;
@@ -2004,7 +2020,7 @@ function checkLife(){
         $("life-message").innerHTML=`<b>🎉 You got the whole circle!</b> ${LIFE_CYCLE.map(s=>`<br>${s.emoji} <b>${s.name}:</b> ${esc(s.text[0])}`).join("")}
             <br>🔄 ...and then the adult lays eggs, so the circle starts all over again!<br>${LIFE_FACT}${puzzleProNote()}
             <div class="card-buttons" style="justify-content:flex-start;"><button class="mini-btn" type="button" onclick="newLifeCircle()">🔄 Play again</button></div>`;
-        renderLife(); fireConfetti($("life-message")); pipReact(puzzlesSolved===5?"dance":"nod",3000);
+        renderLife(); fireConfetti($("life-message")); pipReact("nod",1900);
     }else{
         $("life-message").innerHTML=`<b>${good} / 5 are in the right spot</b> (counting clockwise from the 🥚 Egg). Fix the <b style="color:#dc2626;">red</b> ones: click one to take it back, or click a stage and then a spot.`;
         renderLife();
@@ -2099,9 +2115,7 @@ async function renderBadges(){
     if(mode==="normal") try{ const p=await getJSON("/api/progress"); if(!p.error) bestStreak=p.streak||0; }catch(e){}  // 🔥 fresh streak
     const grid=$("badge-grid"); grid.innerHTML="";
     badges.forEach(b=>{
-        const have={quiz:quizBest, photoid:photoIds, puzzle:puzzlesSolved, art:artSet.size, owlears:owlEars, ...countMedals,
-                    research:researchSet.size, streak:bestStreak, winter:kindCount("winter"), summer:kindCount("summer"),
-                    water:kindCount("water"), night:kindCount("night")}[b.type] ?? checkedSet.size;
+        const have=badgeHave(b);
         const unit={quiz:"best quiz score", photoid:"photos identified", puzzle:"puzzles solved", art:"birds drawn",
                     owlears:"perfect 8/8 Sound quizzes", counted:"Bird Counts joined (💾 Normal)", gold:"1st place in a Bird Count",
                     silver:"2nd place in a Bird Count", bronze:"3rd place in a Bird Count",
@@ -2115,7 +2129,7 @@ async function renderBadges(){
             + (takenAway ? `<div class="badge-progress">🚫 Taken away by a grown-up</div>` : "");
         grid.appendChild(card);
         let celebrated=false; try{ celebrated=!!sessionStorage.getItem(pkey("celebrated-"+b.id)); sessionStorage.setItem(pkey("celebrated-"+b.id),"1"); }catch(e){}
-        if(unlocked && !celebrated){ setTimeout(()=>fireConfetti(card),150); pipReact("dance",3500); }
+        if(unlocked && !celebrated) setTimeout(()=>fireConfetti(card),150);
     });
 }
 
