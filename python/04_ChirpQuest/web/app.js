@@ -7,6 +7,10 @@ function store(key, fallback){ try{ const v=localStorage.getItem(key); return v=
 function save(key, value){ try{ localStorage.setItem(key, JSON.stringify(value)); }catch(e){} }
 let artCounter=0;
 function birdArt(bird){ return bird.svg.replaceAll("__UID__", "u"+(++artCounter)); }  // unique clip-path ids per drawing
+// Just the cartoon's face (the same close-up as the map pins), so kids can recognize a bird at a glance
+function birdFace(bird){
+    return `<span class="bird-face">${birdArt(bird).replace(/^<svg[^>]*>/, `<svg viewBox="${esc(bird.face_vb)}" role="img" aria-label="${esc(bird.name)}">`)}</span>`;
+}
 
 let allBirds=[], birdById={}, dailyBird=null, dailyPick={};
 // 🎬 Demo mode: no account needed. Every page refresh is a fresh start — badges, checklist, quiz, Photo ID and
@@ -59,7 +63,7 @@ function saveProgress(){  // Demo progress only lives in this page; Normal progr
                               research:[...researchSet]});
 }
 const $$=selector=>document.querySelectorAll(selector);
-async function getJSON(url){ return (await fetch(url)).json(); }
+async function getJSON(url, opts){ return (await fetch(url, opts)).json(); }  // opts: ⏱️ playtime sends {method:"POST"} to count a minute
 // 🎂 The age is kept only in this browser. It goes along with questions to Pip, so he can match it.
 let playerAge=""; try{ playerAge=localStorage.getItem("chirpquest_age")||""; }catch(e){}
 const youngKid=()=>Number(playerAge)>0 && Number(playerAge)<=8;  // easier quiz questions
@@ -601,6 +605,7 @@ blankProgress();
 $$(".nav-btn").forEach(btn => btn.addEventListener("click", () => openTab(btn.dataset.tab)));
 function openTab(name){
     if(tabIsOff(name)){ showToast(`🔒 A grown-up turned off ${PARENT_TABS[name]} for you.`); return false; }
+    if(!$("tab-"+name).classList.contains("active")) window.scrollTo(0,0);  // 📌 the menu follows you, so a new section starts at its top
     $$(".tab-content").forEach(c=>c.classList.remove("active"));
     $$(".nav-btn").forEach(b=>b.classList.toggle("active", b.dataset.tab===name));
     $("tab-"+name).classList.add("active");
@@ -1240,11 +1245,11 @@ function renderChecklist(){
         const on=checkedSet.has(bird.id);
         cl.insertAdjacentHTML("beforeend", normal
             ? `<div class="check-item counter ${on?"checked":""}" id="label-${bird.id}">
-                <span class="check-name">${esc(bird.emoji)} ${esc(bird.name)}<span class="seen-count" id="seen-${bird.id}">${seenText(bird.id)}</span></span>
+                <span class="check-who">${birdFace(bird)}<span class="check-name">${esc(bird.name)}<span class="seen-count" id="seen-${bird.id}">${seenText(bird.id)}</span></span></span>
                 <button class="mini-btn" onclick="addSighting('${bird.id}')">👀 I saw one!</button></div>`
             : `<label class="check-item ${on?"checked":""}" id="label-${bird.id}">
                 <input type="checkbox" id="check-${bird.id}" ${on?"checked":""} onchange="setSpotted('${bird.id}', this.checked)">
-                <span>${esc(bird.emoji)} ${esc(bird.name)}</span></label>`);
+                ${birdFace(bird)}<span>${esc(bird.name)}</span></label>`);
     });
     sortListsByMonth();
     updateChecklistProgress();

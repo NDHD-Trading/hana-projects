@@ -174,13 +174,13 @@ All three share the same `.env`.
 2. Make sure `04_ChirpQuest/.env` exists and has a working `GEMINI_API_KEY` (and the backup `GEMINI_API_KEY_2`). Test the keys first; if one is broken, get a new one at <https://aistudio.google.com/apikey> and change it **only in `.env`**, never in the code.
 3. Run it: `python 04_ChirpQuest\chirpquest.py` and open <http://127.0.0.1:5000>.
 
-### 🎯 Next up (updated Nov 8, 2026)
+### 🎯 Next up (updated Nov 14, 2026)
 
 **🔥 Fix first: from the 💡 idea box** *(Nov 6–7, 2026: Hana testing from about an hour away, plus ideas from other people, mostly typed in by Hana)*
 - **🖼️ Icons on other devices:**
   - 🧪 *Built Nov 8; test it on an Apple device.* The browser tab's icon wasn't Pip's face there; it showed the iNaturalist bird. ChirpQuest only had an SVG icon, which Apple's Safari doesn't use, so it now has a picture one too (`chirpquest_icon.png`).
   - The emoji icons look wrong on Apple devices ("make no sense"). Hana wants them removed; decide which ones and what replaces them.
-  - **Checklist:** each bird in the list is marked with an emoji that doesn't show what the bird looks like. Replace it with that bird's cartoon face, so kids can recognize the bird at a glance.
+  - ✅ *Built Nov 14.* **Checklist:** each bird was marked with an emoji that didn't show what the bird looks like. Now every bird shows its own cartoon face (`birdFace()`, the same close-up as the map pins), in both 🎬 Demo and 💾 Normal mode.
 - **🐢 Pip's speed, key limits and budget:**
   - ✅ *Fixed Nov 8.* Pip took forever to answer. `gemini-3.8-flash` was tried first and didn't answer in 40 s, so the fast models go first now (a test answer took 4.5 s).
   - Protect the API keys when lots of people use ChirpQuest at once. The keys already stay on the server; the next step is saving answers so many visitors don't use up the free limit.
@@ -205,7 +205,8 @@ All three share the same `.env`.
 **🎂 Selectable age** *(first version built Nov 8, 2026)*
 - ✅ Pick an age (6 to 13+) at the top of the page. Pip's chat, Help chat and report tips match it (`age_note()`). Kids 8 and under get 3 quiz choices instead of 4, and 🎲 Mix it up skips its 3 hardest kinds of questions (`HARD_KINDS`).
 - The age is saved only in that browser (so kids sharing a computer share it). Gemini only gets a rough group, never the exact age.
-- **Next:** save it per account, and use it in more places (like the Help text that still says "8 to 12").
+- ✅ *Nov 14:* Pip's instructions (Help, facts, news, research, Bird Count) now say kids aged 6 to 13 instead of "8 to 12".
+- **Next:** save it per account, and use it in more places.
 
 **🐦 Pip's new moves and front view** *(Nov 8, 2026)*
 - ✅ Hana's 7 picks are built as a **Pip buddy** that pops up in the corner (`pipReact()`, in `web/app.js`): 🐤 hop (right answer), 🤔 curious tilt (reading your question), 🎵 sing (bird call), 😴 nap (out of free uses, or 3 minutes with nobody around), 💃 victory dance (new badge), 👍 nod (puzzle finished), 🪽 flap (new section).
@@ -247,6 +248,9 @@ All three share the same `.env`.
 **6. 🤖 Train our own AI model** *(added Oct 30, 2026)*
 - Make ChirpQuest's own AI, so it needs less (or no) Gemini key. Ideas: a **bird photo or bird sound recognizer** for the Bird Book birds (start with Google's Teachable Machine, no code), or a tiny model written from scratch in Python. Small models train on this PC; bigger ones can use a rented GPU (Google Colab, RunPod), set up by a grown-up.
 
+**✅ Fix time limits** *(added and fixed Nov 14, 2026)*
+- Hana's note: "Fix time limits". The minutes weren't being counted, so the clock never ran out. The Nov 13 code cleanup made the once-a-minute check-in arrive as a "how much is left?" question instead of "count this minute" (`getJSON` dropped its second part). Now each minute counts again, the chip counts down ("⏱️ 1 min left today"), and the ⏰ Time's up screen shows when it runs out. Tested on a test copy.
+
 **7. 🗺️ ChirpQuest for more places** *(added Oct 30, 2026)*
 - Make ChirpQuest for all of Texas, not just North Texas. This could help kids all Texas-wide.
 - OR make it for all states, and you can select your state, which helps kids all across the United States.
@@ -274,7 +278,7 @@ All three share the same `.env`.
 **13. 🎂 A ChirpQuest holiday** *(added Nov 6, 2026)*
 - Make **October 24** a ChirpQuest holiday, to celebrate the big upgrade day (55, then 73, then 95 birds, the live map, Photo ID, the quiz and the puzzle).
 - The day can change if another one beats it, because ChirpQuest will hopefully be under development forever! Lines of code added in `chirpquest.py` so far, going by the dates in the git history: **Oct 24: about 2,960** · Nov 3: about 2,100 · Oct 30: about 1,410 · Oct 25: about 1,040.
-- It could go in `BIRD_HOLIDAYS`, so the Welcome banner says "Happy ...!" on that day.
+- ✅ *Built Nov 14:* it's in `BIRD_HOLIDAYS` as **🎂 ChirpQuest Day**, so on Oct 24 the Welcome banner says "Happy ChirpQuest Day!" with a real cockatiel photo (like Pip). Preview it any day by adding `?date=2026-10-24` to the address.
 
 **14. 📖 More information and more sources** *(added Nov 6, 2026)*
 - Add more things that help kids find information on the website, and **more sources of information** (right now: iNaturalist, Wikipedia and a few others, see "Data sources" above).
@@ -283,11 +287,17 @@ All three share the same `.env`.
 - Make a **migration pattern map** that shows where birds go in each season. It would sit alongside the live bird sightings map.
 
 **16. 📌 The side menu follows you** *(added Nov 6, 2026)*
-- When you scroll far down a page, the section buttons on the side scroll away. They should **follow you while you scroll**, so they're always there. (On phones the menu moves to the top, so check how it should work there too.)
+- ✅ *Built Nov 14.* When you scroll far down a page, the side menu now **follows you** (it sticks to the top of the screen, and on short screens it can scroll by itself). Clicking a section while scrolled down opens that section at its top.
+- On phones the menu is at the top and is tall (4 rows of buttons), so it stays put there instead of covering half the screen. A small "☰ Menu" button for phones could be a later idea.
 
 **17. 🎮 Birdbound** *(added Nov 6, 2026)*
 - **Birdbound (project version 1)** is a game Hana was planning to build as its own website while building ChirpQuest. Maybe bring it in as a **section in ChirpQuest**. Hana can tell us how the game works when we get to it.
 
+**18. 🌍 More languages!** *(added Nov 14, 2026)*
+- More languages! For people around the world.
+
+**🛡️ Safety net for crashes** *(built Nov 14, 2026, before the big presentation)*
+- If anything on the server ever breaks, kids now see one of Hana's friendly Pip messages ("Chirp! Something ruffled my feathers...") instead of an "Internal Server Error" page. The real problem is still written in the terminal, so it can be fixed later (`friendly_error()`).
 
 ### 💭 Maybe later
 - **Pip and Gemini when Google is busy:** fixed on Nov 3 with a new key, a backup key and Hana's backup answers. If Pip still gets stuck sometimes, one idea: pause the background fact writer while a kid is chatting.

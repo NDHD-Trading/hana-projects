@@ -46,6 +46,8 @@ body { font-family:'Comic Sans MS','Comic Sans','Chalkboard SE','Chalkboard','Co
 /* LAYOUT */
 .app-layout { display:flex; flex:1; min-height:0; position:relative; z-index:1; }
 .sidebar { width:240px; background:#0f766e; color:#fff; display:flex; flex-direction:column; box-shadow:4px 0 15px rgba(0,0,0,0.05); z-index:10; flex-shrink:0; }
+/* 📌 The menu follows you: it sticks to the top of the screen while the page scrolls, and scrolls by itself on short screens */
+.sidebar-stick { position:sticky; top:0; max-height:100vh; overflow-y:auto; display:flex; flex-direction:column; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,0.3) transparent; }
 .logo-area { padding:25px 20px; display:flex; align-items:center; gap:12px; border-bottom:1px solid rgba(255,255,255,0.1); }
 .logo-badge { width:44px; height:44px; background:rgba(255,255,255,0.15); border-radius:14px; display:flex; align-items:center; justify-content:center; border:2px solid rgba(255,255,255,0.3); flex-shrink:0; }
 .logo-badge svg { width:38px; height:38px; }
@@ -189,6 +191,13 @@ button { font-family:inherit; }
 .check-item.checked { background:#dcfce7; border-color:#22c55e; }
 .check-item.counter { cursor:default; justify-content:space-between; }
 .check-name { min-width:0; }
+/* ✅ each bird's cartoon face instead of an emoji (idea box, Nov 2026). Still faces, so 95 of them don't slow the page */
+.bird-face { display:inline-block; width:36px; height:36px; vertical-align:middle; background:#e0f7f4; border-radius:50%; overflow:hidden; flex-shrink:0; }
+.check-who { display:flex; align-items:center; gap:10px; min-width:0; flex:1 1 150px; }
+.check-item.counter { flex-wrap:wrap; row-gap:8px; }   /* no room next to the name? the 👀 button drops below it */
+.check-item.counter .check-who + .mini-btn { margin-left:auto; }
+.bird-face svg { width:100%; height:100%; display:block; }
+.bird-face * { animation:none !important; }
 .seen-count { display:block; font-size:0.75em; font-weight:normal; color:#64748b; margin-top:2px; }
 .check-item.checked .seen-count { color:#15803d; font-weight:bold; }
 .check-item.counter .mini-btn { flex-shrink:0; }
@@ -545,6 +554,7 @@ button { font-family:inherit; }
 
 @media (max-width:768px){
   .app-layout{flex-direction:column;} .sidebar{width:100%;height:auto;}
+  .sidebar-stick{position:static;max-height:none;overflow:visible;}   /* on phones the menu is at the top and is tall, so it stays put */
   .nav-links{flex-direction:row;flex-wrap:wrap;justify-content:center;} .nav-new{display:none;}
   .main-content{padding:14px;} .box{padding:18px;}
 }
