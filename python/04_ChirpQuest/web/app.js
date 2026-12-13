@@ -64,15 +64,12 @@ function saveProgress(){  // Demo progress only lives in this page; Normal progr
 }
 const $$=selector=>document.querySelectorAll(selector);
 async function getJSON(url, opts){ return (await fetch(url, opts)).json(); }  // opts: ⏱️ playtime sends {method:"POST"} to count a minute
-// 🎂 The age is kept only in this browser. It goes along with questions to Pip, so he can match it.
-let playerAge=""; try{ playerAge=localStorage.getItem("chirpquest_age")||""; }catch(e){}
+// 🎂 A parent sets each kid's age in 👪 Manage Accounts (Hana, Dec 13: kids don't pick it). It counts in 💾 Normal
+// mode; it goes along with questions to Pip, so he can match it. 🎬 Demo has no age.
+let playerAge="";
+try{ localStorage.removeItem("chirpquest_age"); }catch(e){}  // the old picker kept it in the browser
 const youngKid=()=>Number(playerAge)>0 && Number(playerAge)<=8;  // easier quiz questions
-$("age-pick").value=playerAge;
-$("age-pick").addEventListener("change",e=>{
-    playerAge=e.target.value;
-    try{ localStorage.setItem("chirpquest_age",playerAge); }catch(err){}
-    showToast(playerAge ? "🎂 Got it! Pip will talk to match your age." : "🎂 Age cleared.");
-});
+function updateAge(){ playerAge = mode==="normal" && account && account.age ? String(account.age) : ""; }
 // 🐦 Pip buddy: Pip pops up in the corner to react. Hana picked these moves on Nov 8, 2026:
 // hop (right answer), tilt (reading your question), sing (bird call), nap (out of free uses, or nobody's around),
 // dance (new badge), nod (puzzle finished), flap (new section).
@@ -122,9 +119,12 @@ async function startProgress(){
     clearDemoProgress();  // runs on every page load, so a refresh restarts the demo
     try{ account=(await getJSON("/api/account")).user; }catch(e){ account=null; }
     if(mode==="normal" && !account){ mode="demo"; save("chirpquest_mode","demo"); }  // logged out → back to Demo
+    if(mode==="demo" && account){ await postJSON("/api/account/logout"); account=null; }  // nobody stays logged in in Demo
     await loadProgress();
 }
 function renderModeSwitch(){
+    updateAge();  // 🎂 the logged-in kid's age (set by a parent), only in 💾 Normal mode
+    if(placeFor!==null && placeFor!==(account ? account.username : "")) loadPlace();  // a family's kid logged in or out
     $$(".mode-switch button").forEach(b=>b.classList.toggle("on", b.dataset.mode===mode));
     $("mode-note").textContent = mode==="normal"
         ? `Normal: saved to ${account.username}'s account · new Bird of the Day every day`
@@ -137,6 +137,11 @@ function renderModeSwitch(){
 async function setMode(m){
     if(m===mode) return;
     if(m==="normal" && !account){ openAccount("login"); return; }  // Normal mode needs an account
+    // 🎬 Demo is for anyone, so switching to it logs the kid out: their name doesn't stay on screen (Hana, Dec 13)
+    if(m==="demo" && account){
+        await postJSON("/api/account/logout"); account=null;
+        showToast("👋 Logged out. You're in 🎬 Demo mode.");
+    }
     mode=m; save("chirpquest_mode", m);
     if(m==="demo") clearDemoProgress();
     await loadProgress(); renderModeSwitch(); showDailyBird(); refreshProgressUI(); applyMonthOrder();
@@ -159,7 +164,35 @@ const plural=(n, word)=>`${n} ${word}${n===1?"":"s"}`;
 let parentAccounts=[], accountView=null;
 // 👑 owner = runs ChirpQuest, manages everything · 👨‍👩‍👧 family = a family's parent, manages only their own kids
 let parentRole=null, parentFamily=null, parentFamilies=[], parentStatus={set:true, can_set_here:false, here:false};
-function setManage(d){ parentAccounts=d.accounts; parentRole=d.role; parentFamily=d.family; parentFamilies=d.families||[]; }
+let parentPlace=null;  // 📍 the place this grown-up shared (rounded), or null
+function setManage(d){ parentAccounts=d.accounts; parentRole=d.role; parentFamily=d.family; parentFamilies=d.families||[]; parentPlace=d.place||null; }
+const ageText=a=>a ? (a>=13 ? "13+" : String(a)) : "";
+function placeBoxHtml(owner){  // 📍 only a grown-up shares the location (Hana, Dec 13); kids never pick it
+    return `<b class="small">📍 Location</b>
+        <p class="small" style="margin:4px 0;">${parentPlace
+            ? "✅ On. ChirpQuest shows the birds within 50 miles of a rough spot near you (blurred by about 5 miles; the exact spot is never saved). It updates itself when the device moves."
+            : "Off, so ChirpQuest uses Dallas–Fort Worth."}
+            ${owner ? "This place is for everyone who isn't in a family (and 🎬 Demo)." : "This place is for the kids in your family."}
+            Kids can't pick or change it. ChirpQuest only works in North America.</p>
+        <div class="row">${parentPlace ? '<button class="mini-btn" type="button" data-act="place-clear">Stop sharing</button>'
+            : '<button class="mini-btn" type="button" data-act="place-share">📍 Share this device\'s location</button>'}</div>`;
+}
+async function placeAction(btn){
+    const done=async d=>{
+        btn.disabled=false;
+        if(d.error){ if(d.error.startsWith("Parents only")) await openParent(); return $("acct-error").textContent=d.error; }
+        setManage(d); openAccount("manage"); loadPlace();
+        showToast(parentPlace ? "📍 Location shared. ChirpQuest now shows the birds near you!" : "📍 Stopped sharing. ChirpQuest is back to Dallas–Fort Worth.");
+    };
+    btn.disabled=true;
+    if(btn.dataset.act==="place-clear") return done(await postJSON("/api/parent/place",{clear:true}));
+    if(!navigator.geolocation){ btn.disabled=false; return $("acct-error").textContent="This browser can't share its location."; }
+    $("acct-error").textContent="📍 Your browser will ask whether ChirpQuest may use this device's location…";
+    navigator.geolocation.getCurrentPosition(
+        async p=>{ $("acct-error").textContent=""; done(await postJSON("/api/parent/place",{lat:p.coords.latitude, lng:p.coords.longitude})); },
+        ()=>{ btn.disabled=false; $("acct-error").textContent="The location wasn't shared (the browser said no). Nothing changed."; },
+        {timeout:20000, maximumAge:600000});
+}
 const CODE_FIELD='maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;"';
 const ACCOUNT_VIEWS={
     login:{title:()=>"💾 Log in for Normal mode", html:()=>`
@@ -280,7 +313,9 @@ const ACCOUNT_VIEWS={
             This page locks again when you close it, or after 15 minutes.
             Time limits are per day: type the minutes (30 is the shortest), or pick Unlimited.
             🚫 Sections turns parts of ChirpQuest off for one kid, 🏅 Badges takes away (or gives back) a badge,
-            and 🔒 Lock screen pauses their ChirpQuest with a message from you.</p>
+            and 🔒 Lock screen pauses their ChirpQuest with a message from you. 🎂 Age makes Pip talk to match it
+            (8 and under also get easier quiz questions).</p>
+        <div class="acct-editor" id="parent-place">${placeBoxHtml(owner)}</div>
         ${owner ? `<div class="acct-editor" id="parent-count">${parentCountHtml()}</div>
             <details class="acct-editor" id="parent-ideas"><summary><b class="small" id="ideas-title">💡 Ideas from players</b></summary>
                 <p class="small">Sent from ❓ How can I help? → 💡 How can we improve?</p><div id="ideas-list" class="small">Loading…</div></details>` : ""}
@@ -296,12 +331,13 @@ const ACCOUNT_VIEWS={
             <div class="acct-row" data-user="${esc(a.username)}">
                 <div class="acct-row-info"><b>${esc(a.username)}</b>
                     <span class="small">Made ${esc(a.created.slice(0,10))} · ${plural(a.birds,"bird")} · ${plural(a.sightings,"sighting")}</span>
-                    <span class="small">⏱️ ${a.daily_minutes ? `${a.daily_minutes} min a day` : "Unlimited time"} · ${a.used_today} min played today</span>
+                    <span class="small">⏱️ ${a.daily_minutes ? `${a.daily_minutes} min a day` : "Unlimited time"} · ${a.used_today} min played today · 🎂 ${a.age ? "Age "+ageText(a.age) : "Age not set"}</span>
                     <span class="acct-row-tags">${owner && a.family ? `<span class="acct-tag fam">👨‍👩‍👧 ${esc(a.family)}</span>` : ""}
                         ${a.controls.lock ? '<span class="acct-tag">🔒 Screen locked</span>' : ""}
                         ${a.controls.blocked_tabs.length ? `<span class="acct-tag">🚫 ${plural(a.controls.blocked_tabs.length,"section")} off</span>` : ""}
                         ${a.controls.revoked_badges.length ? `<span class="acct-tag">🏅 ${plural(a.controls.revoked_badges.length,"badge")} taken away</span>` : ""}</span></div>
                 <div class="acct-row-btns"><button class="mini-btn" type="button" data-act="time">⏱️ Time limit</button>
+                    <button class="mini-btn" type="button" data-act="age">🎂 Age</button>
                     <button class="mini-btn" type="button" data-act="sections">🚫 Sections</button>
                     <button class="mini-btn" type="button" data-act="badges">🏅 Badges</button>
                     ${a.controls.lock ? '<button class="mini-btn" type="button" data-act="unlock">🔓 Unlock screen</button>'
@@ -356,6 +392,7 @@ function openEditor(row, html){
 $("account-body").addEventListener("click", async e=>{
     const btn=e.target.closest("[data-act]"); if(!btn) return;
     if(btn.dataset.act.startsWith("count-")) return parentCountAction(btn);
+    if(btn.dataset.act.startsWith("place-")) return placeAction(btn);
     const famRow=btn.closest("[data-family]"); if(famRow) return familyRowAction(btn, famRow);
     const row=btn.closest(".acct-row"), user=row.dataset.user, btns=row.querySelector(".acct-row-btns"), act=btn.dataset.act;
     const info=parentAccounts.find(a=>a.username===user);
@@ -379,6 +416,14 @@ $("account-body").addEventListener("click", async e=>{
         btns.querySelector("input").focus();
         return;
     }
+    if(act==="age"){
+        btns.innerHTML=`<select class="mini-input" aria-label="Age for ${esc(user)}"><option value="">Not set</option>
+            ${[6,7,8,9,10,11,12,13].map(n=>`<option value="${n}" ${info.age===n?"selected":""}>${ageText(n)}</option>`).join("")}</select>
+            <button class="mini-btn" type="button" data-act="age-save">Save</button>
+            <button class="mini-btn" type="button" data-act="cancel">Cancel</button>`;
+        btns.querySelector("select").focus();
+        return;
+    }
     if(act==="unfamily"){
         btns.innerHTML=`<span class="small"><b>Take ${esc(user)} out of the ${esc(info.family)} family?</b> Their rules stay until someone changes them.</span>
             <button class="mini-btn danger" type="button" data-act="unfamily-yes">Yes, take them out</button><button class="mini-btn" type="button" data-act="cancel">Cancel</button>`;
@@ -396,6 +441,7 @@ $("account-body").addEventListener("click", async e=>{
         return;
     }
     const typed=row.querySelector(".acct-row-btns input")?.value.trim() ?? "";
+    const picked=row.querySelector(".acct-row-btns select")?.value ?? "";
     const ticked=[...row.querySelectorAll(".acct-editor input:checked")].map(i=>i.value);
     const message=row.querySelector(".acct-editor textarea")?.value.trim() ?? "";
     if(act==="time-save" && !typed) return $("acct-error").textContent="Type the minutes, or pick Unlimited.";
@@ -405,6 +451,7 @@ $("account-body").addEventListener("click", async e=>{
         "reset-save":    ["/api/parent/reset_password", {username:user, new_password:typed}],
         "time-save":     ["/api/parent/time_limit",     {username:user, minutes:Number(typed)}],
         "time-unlimited":["/api/parent/time_limit",     {username:user, minutes:null}],
+        "age-save":      ["/api/parent/age",            {username:user, age:picked ? Number(picked) : null}],
         "sections-save": ["/api/parent/controls",       {username:user, blocked_tabs:ticked}],
         "badges-save":   ["/api/parent/controls",       {username:user, revoked_badges:ticked}],
         "lock-save":     ["/api/parent/controls",       {username:user, lock:{message}}],
@@ -419,6 +466,7 @@ $("account-body").addEventListener("click", async e=>{
         $("acct-error").textContent=d.error; return;
     }
     setManage(d);
+    if(act==="age-save" && account && account.username.toLowerCase()===user.toLowerCase()){ account.age=d.age; updateAge(); }
     if((act==="delete-yes" || act==="reset-save") && account && account.username.toLowerCase()===user.toLowerCase()){
         account=null;  // that kid was logged in on this computer
         if(mode==="normal") await setMode("demo"); else renderModeSwitch();
@@ -430,6 +478,7 @@ $("account-body").addEventListener("click", async e=>{
         "reset-save":`🔑 New password saved for ${user}.`,
         "time-save":`⏱️ ${user} can play ${d.minutes} minutes a day${Number(typed)<30 ? " (30 minutes is the shortest, so it was rounded up)" : ""}.`,
         "time-unlimited":`⏱️ ${user} has unlimited time.`,
+        "age-save":picked ? `🎂 ${user} is ${ageText(Number(picked))}. Pip will talk to match it.` : `🎂 ${user}'s age isn't set.`,
         "sections-save":ticked.length ? `🚫 Turned off ${plural(ticked.length,"section")} for ${user}.` : `✅ Every section is on for ${user}.`,
         "badges-save":ticked.length ? `🏅 ${plural(ticked.length,"badge")} taken away from ${user}.` : `🏅 All of ${user}'s badges count again.`,
         "lock-save":`🔒 ${user}'s screen is locked.`,
@@ -511,11 +560,26 @@ function showTimesUp(){
     $("times-up").hidden=false;
 }
 function hideTimesUp(){ $("times-up").hidden=true; }
+// ---------- 🐦 Join ChirpQuest: a friendly card, ONCE per browser, after 10 minutes in 🎬 Demo (Hana, Dec 13) ----------
+// Close it with ✕ (or "No thanks") and keep playing in Demo; it never comes back. Logged-in kids never see it.
+const JOIN_AFTER_MINUTES=10;
+setInterval(()=>{
+    if(mode!=="demo" || account || document.visibilityState!=="visible") return;
+    try{
+        if(localStorage.getItem("chirpquest_join_shown")) return;
+        const mins=Number(localStorage.getItem("chirpquest_demo_minutes")||0)+1;
+        localStorage.setItem("chirpquest_demo_minutes", mins);
+        if(mins<JOIN_AFTER_MINUTES || !$("tour").hidden || !$("account-modal").hidden) return;  // not on top of the tour or a login box
+        localStorage.setItem("chirpquest_join_shown","1");
+    }catch(e){ return; }  // a browser that can't remember would show it every time, so never show it there
+    $("join-nudge").hidden=false;
+}, 60000);
+function closeJoin(then){ $("join-nudge").hidden=true; if(then) openAccount(then); }
 setInterval(()=>{ if(inNormal() && document.visibilityState==="visible") checkTime(true); }, 60000);
 async function logOut(){
     await postJSON("/api/account/logout"); account=null; closeAccount();
     if(mode==="normal") await setMode("demo"); else renderModeSwitch();
-    showToast("👋 Logged out. You're in 🎬 Demo mode.");
+    showToast("👋 Logged out. You're in 🎬 Demo mode.");  // (setMode already logged out, so this shows once)
 }
 const ACCOUNT_CALLS={
     login:   v=>["/api/account/login",  {username:v("acct-user"), password:v("acct-pass")}],
@@ -580,11 +644,12 @@ async function showDailyBird(){
         if(!dailyPick[mode]) dailyPick[mode]=await getJSON("/api/bird_of_the_day?mode="+mode);
     }catch(e){ $("daily-bird").textContent="Couldn't pick a bird right now."; return; }
     const b=dailyPick[mode];
+    if(b.loading) setTimeout(()=>{ if(dailyPick[mode]===b){ delete dailyPick[mode]; showDailyBird(); } }, 20000);  // 📍 new place: pick again once its birds are in
     dailyBird=b.bird_id ? birdById[b.bird_id] : null;  // in the Bird Book? then it has a cartoon + call
     $("daily-art").innerHTML = b.photo ? `<img src="${esc(b.photo)}" alt="${esc(b.name)}">` : (dailyBird ? birdArt(dailyBird) : "🐦");
     $("daily-bird").textContent=`${dailyBird?dailyBird.emoji+" ":""}${b.name}`;
     $("daily-extra").innerHTML=`<i>${esc(b.sci)}</i>`
-        + (b.count ? ` · seen ${b.count.toLocaleString()} times near DFW` : "")
+        + (b.count ? ` · seen ${b.count.toLocaleString()} times ${b.where||"near DFW"}` : "")
         + (dailyBird ? ` · ⭐ in your Bird Book · <a href="#research" onclick="openResearch('${dailyBird.id}'); return false;">🔎 Research it</a>` : "")
         + (b.wiki ? ` · <a href="${esc(b.wiki)}" target="_blank" rel="noopener">Wikipedia</a>` : "")
         + (b.credit ? `<br><span style="font-size:0.85em;">📷 ${esc(b.credit)}</span>` : "");
@@ -620,6 +685,8 @@ function openTab(name){
     if(name==="puzzle" && pzMode!=="picture") setTimeout(paintMatch,50);  // lines need the cards' real positions
     if((name==="book" || name==="checklist") && mode==="normal") applyMonthOrder();  // your new sightings can move birds up
     if(name==="welcome" && birdMap) setTimeout(()=>birdMap.invalidateSize(),50);
+    if(name==="welcome" && movieMap) setTimeout(()=>movieMap.invalidateSize(),50);
+    if(name!=="welcome" && moviePlaying) stopMovie();  // 🎬 no movie playing where nobody can see it
 }
 
 // ---------- sound engine (Web Audio) + spectrogram ----------
@@ -769,6 +836,213 @@ async function loadHoliday(){
     }catch(e){}
 }
 
+// ---------- 🦆 Migration alert (Welcome, under the holiday banner) ----------
+// Birds that are suddenly much more common near you this month (arriving) or will be much less common next month
+// (leaving soon). ?date=2027-04-10 in the address previews any day, like the holiday banner.
+async function loadMigration(){
+    const box=$("migration");
+    try{
+        const preview=new URLSearchParams(location.search).get("date");
+        const d=await getJSON("/api/migration"+(preview?"?date="+encodeURIComponent(preview):""));
+        if(d.loading){ setTimeout(loadMigration, 20000); return; }  // the birds near a new place are still downloading
+        if(!d.arriving){ box.hidden=true; return; }
+        const quiet=!d.arriving.length && !d.leaving.length;  // the strip (and its map link) stays on all year anyway
+        const chip=m=>{
+            const b=m.bird_id && birdById[m.bird_id];
+            return b ? `<button class="mig-bird" type="button" onclick="openBookBird('${b.id}')" title="See it in the Bird Book">${birdFace(b)}${esc(b.name)}</button>`
+                     : `<span class="mig-bird no-face">${esc(m.name)}</span>`;
+        };
+        const row=(label, list)=>list.length ? `<div class="mig-row"><span class="mig-label">${label}</span>${list.map(chip).join("")}</div>` : "";
+        const busy=d.arriving.length+d.leaving.length>=6;
+        movieMoving=[...d.arriving, ...d.leaving].filter(m=>m.taxon_id); renderMovieBirds();  // 🎬 they go first in the movie's bird menu
+        const map = !d.birdcast ? ""
+            : d.birdcast_live ? `🌙 Most birds migrate at night! <a href="${esc(d.birdcast)}" target="_blank" rel="noopener">See tonight's live migration map (BirdCast) ↗</a>`
+            : `🗺️ <a href="${esc(d.birdcast)}" target="_blank" rel="noopener">BirdCast's migration map ↗</a> goes live again on ${esc(d.birdcast_next)}. Until then, you can replay past migration nights on it.`;
+        box.innerHTML=`<h3>${busy ? "🦆 Migration alert! Lots of birds are on the move" : quiet ? "🏡 Migration is quiet" : "🍂 Birds on the move"} ${esc(d.where)}</h3>
+            ${quiet ? `<p class="small" style="margin:4px 0;">Most birds are staying put in ${esc(d.month)}. Check back next month!</p>` : ""}
+            ${row(`🛬 Arriving in ${esc(d.month)}:`, d.arriving)}
+            ${row("🛫 Leaving soon:", d.leaving)}
+            <p class="small" style="margin:6px 0 0;">${quiet ? "" : "From iNaturalist sightings within 50 miles: these birds get much more (or much less) common right about now. "}${map}</p>
+            ${movieMoving.length ? `<p class="small" style="margin:4px 0 0;">🎬 <button class="mig-movie" type="button" onclick="watchMovie()">Watch them travel in the Migration Movie</button></p>` : ""}`;
+        box.hidden=false;
+    }catch(e){ box.hidden=true; }
+}
+
+// ---------- 🎬 Migration Movie (Hana, Dec 13) ----------
+// A map of North America that plays through the year for one bird, with two kinds of map:
+//  🧮 eBird (the default when its pictures exist on this computer): how many of the bird there probably are in each
+//     27 km square, week by week (52 pictures per bird, made by ebird_maps.py from eBird Status & Trends).
+//  📍 iNaturalist: a "heatmap" of where people saw the bird each month (only sightings other people agreed on),
+//     drawn by iNaturalist straight into the map. Any bird works here.
+// The next picture loads quietly while this one shows, then they fade into each other like a movie.
+const MONTH_NAMES=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MOVIE_STARS=["hummingbird","martin","kite","uplandsandpiper","junco","swallow"];  // Bird Book birds that travel far
+const MOVIE_FRAME_MS={inat:1400, ebird:450};  // a month of iNaturalist, or a week of eBird
+const EBIRD_LINK="https://science.ebird.org/en/status-and-trends";
+let movieMap=null, movieLayer=null, movieYou=null, movieBird=null;  // movieBird: {src:"inat", taxon} or {src:"ebird", code}
+let movieSrc="inat", ebirdMaps={birds:[], weeks:[]}, movieAt=new Date().getMonth()+1;  // movieAt: the month (or week) showing
+let moviePlaying=false, movieRun=0, movieFrame=0, movieMoving=[];
+const movieTaxa={};  // Bird Book id -> iNaturalist number
+const sleep=ms=>new Promise(r=>setTimeout(r, ms));
+const movieFrames=()=>movieSrc==="ebird" ? ebirdMaps.weeks.length : 12;
+const shortDate=iso=>new Date(iso+"T12:00").toLocaleDateString([], {month:"short", day:"numeric"});
+const movieLabel=i=>movieSrc==="ebird" ? "Week of "+shortDate(ebirdMaps.weeks[i-1]) : MONTH_NAMES[i-1];
+function weekOf(date){  // which of eBird's 52 weeks a date falls in
+    const doy=(date-new Date(date.getFullYear(),0,1))/86400000;
+    return Math.max(1, Math.min(ebirdMaps.weeks.length, Math.floor(doy/7)+1));
+}
+function movieLayerFor(bird, i){
+    const layer = bird.src==="ebird"
+        ? L.imageOverlay(`/ebird_maps/${encodeURIComponent(bird.code)}/w${String(i).padStart(2,"0")}.png`, ebirdMaps.bounds,
+            {opacity:0, className:"movie-layer", zIndex:5, attribution:`bird maps: <a href="${EBIRD_LINK}" target="_blank" rel="noopener">eBird Status and Trends</a>`})
+        : L.tileLayer(`https://api.inaturalist.org/v1/heatmap/{z}/{x}/{y}.png?taxon_id=${bird.taxon}&month=${i}&quality_grade=research`,
+            {opacity:0, className:"movie-layer", zIndex:5, maxZoom:18, attribution:'bird maps © <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> users'});
+    layer.cqReady=false; layer.once("load", ()=>layer.cqReady=true);
+    return layer;
+}
+
+function renderMovieBirds(prefer){
+    const sel=$("movie-bird"); if(!sel || !allBirds.length) return;
+    const keep=prefer || sel.value;
+    const opt=m=>`<option value="${m.bird_id ? "b:"+esc(m.bird_id) : "t:"+Number(m.taxon_id)}">${esc(m.name)}</option>`;
+    sel.innerHTML = movieSrc==="ebird"
+        ? `<optgroup label="🧮 Birds with eBird maps">${[...ebirdMaps.birds].sort((a,b)=>a.name.localeCompare(b.name))
+              .map(b=>`<option value="e:${esc(b.code)}">${esc(b.name)}</option>`).join("")}</optgroup>`
+        : (movieMoving.length ? `<optgroup label="🍂 On the move near you">${movieMoving.map(opt).join("")}</optgroup>` : "")
+          + `<optgroup label="📖 Bird Book">${[...allBirds].sort((a,b)=>a.name.localeCompare(b.name)).map(b=>opt({bird_id:b.id, name:b.name})).join("")}</optgroup>`;
+    const has=v=>[...sel.options].some(o=>o.value===v);
+    const hummingbird = movieSrc==="ebird" ? "e:"+(ebirdMaps.birds.find(b=>b.bird_id==="hummingbird")?.code) : "b:hummingbird";
+    // before you pick, it starts with a bird on the move near you (iNaturalist) or a hummingbird, a great traveler
+    sel.value = (movieBird || prefer) && has(keep) ? keep
+        : movieSrc==="inat" && movieMoving.length || !has(hummingbird) ? sel.options[0].value : hummingbird;
+    $("movie-stars").innerHTML=MOVIE_STARS.map(id=>birdById[id]).filter(Boolean)
+        .map(b=>`<button class="chip" type="button" data-movie="${b.id}" title="Play ${esc(b.name)}">${birdFace(b)}${esc(b.name)}</button>`).join("");
+}
+function movieValueFor(bookId){  // a Bird Book bird's value in the menu for this kind of map
+    if(movieSrc!=="ebird") return "b:"+bookId;
+    const e=ebirdMaps.birds.find(b=>b.bird_id===bookId);
+    return e ? "e:"+e.code : null;
+}
+function setMovieSource(src, first=false){
+    if(src===movieSrc && !first) return;
+    stopMovie();
+    const was=$("movie-bird").value;
+    // stay at about the same time of year
+    if(first) movieAt = src==="ebird" ? weekOf(new Date()) : new Date().getMonth()+1;
+    else if(src==="ebird") movieAt=weekOf(new Date(new Date().getFullYear(), movieAt-1, 15));
+    else movieAt=Number(ebirdMaps.weeks[movieAt-1].slice(5,7));
+    movieSrc=src;
+    $$("#movie-source .chip").forEach(c=>c.classList.toggle("on", c.dataset.src===src));
+    $("movie-slider").max=movieFrames();
+    $("movie-note").innerHTML = src==="ebird"
+        ? `Darker = more birds. Cornell's computers worked this out from millions of eBird checklists, so it isn't fooled by lots of people looking in one place.
+           Maps: <a href="${EBIRD_LINK}" target="_blank" rel="noopener">eBird Status and Trends</a> (data from ${esc(ebirdMaps.version)}), Cornell Lab of Ornithology.`
+        : `Bright spots = places where people saw and shared this bird on iNaturalist that month. Watch them go north in spring and south in fall!
+           ⚠️ A big bright spot can also mean lots of <i>people</i> out looking (big cities, or May, when everyone goes birding), not just lots of birds.`;
+    // keep the same bird if the other map has it
+    const book = was.startsWith("b:") ? was.slice(2) : was.startsWith("e:") ? ebirdMaps.birds.find(b=>"e:"+b.code===was)?.bird_id : null;
+    renderMovieBirds(book ? movieValueFor(book) : null);
+    showMovieAt(movieAt);
+    if(movieMap) pickMovieBird($("movie-bird").value);
+}
+function startMovieWatch(){  // 🗺️ the map is made when you scroll to it, so it doesn't load pictures nobody sees
+    const box=$("movie"); if(!box) return;
+    setMovieSource("inat", true);
+    getJSON("/api/ebird_maps").then(d=>{
+        if(!d.birds || !d.birds.length) return;  // eBird's pictures aren't made on this computer: iNaturalist only
+        ebirdMaps=d; $("movie-source").hidden=false; setMovieSource("ebird", true);
+    }).catch(()=>{});
+    if(!("IntersectionObserver" in window)) return initMovie();
+    const io=new IntersectionObserver(es=>{ if(es.some(e=>e.isIntersecting)){ io.disconnect(); initMovie(); } }, {rootMargin:"200px"});
+    io.observe(box);
+}
+function initMovie(){
+    if(movieMap) return;
+    if(!window.L){ $("movie-month").textContent="Map didn't load (offline?)"; return; }
+    movieMap=L.map("movie-map", {scrollWheelZoom:false, minZoom:2, worldCopyJump:true}).fitBounds([[14,-130],[60,-60]]);  // North America
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:18, attribution:'&copy; OpenStreetMap contributors'}).addTo(movieMap);
+    markMovieYou();
+    pickMovieBird($("movie-bird").value);
+}
+function markMovieYou(){
+    if(!movieMap || !ourPlace) return;
+    const label=ourPlace.shared ? "📍 You" : "📍 Dallas–Fort Worth";
+    if(!movieYou) movieYou=L.circleMarker([ourPlace.lat, ourPlace.lng], {radius:6, color:"#fff", weight:2, fillColor:"#0f766e", fillOpacity:1})
+        .bindTooltip(label, {permanent:true, direction:"top", offset:[0,-6]}).addTo(movieMap);
+    movieYou.setLatLng([ourPlace.lat, ourPlace.lng]).setTooltipContent(label);
+}
+async function pickMovieBird(val){
+    if(!movieMap) return initMovie();  // it picks the bird in the menu
+    let bird=null;
+    if(val.startsWith("e:")) bird={src:"ebird", code:val.slice(2)};
+    else if(val.startsWith("t:")) bird={src:"inat", taxon:Number(val.slice(2))};
+    else{
+        const id=val.slice(2);
+        if(!movieTaxa[id]){
+            try{ const d=await getJSON("/api/movie_bird?id="+encodeURIComponent(id)); if(d.taxon_id) movieTaxa[id]=d.taxon_id; }catch(e){}
+        }
+        if(movieTaxa[id]) bird={src:"inat", taxon:movieTaxa[id]};
+    }
+    if(!bird){ showToast("😕 Pip couldn't find that bird's map. Try again in a minute!"); return; }
+    movieBird=bird;
+    showMovieAt(movieAt);
+}
+// Shows one month (or week). It fades in once its picture is drawn (or after 6 seconds, so a slow picture can't stop the movie).
+function showMovieAt(i, ready=null){
+    movieAt=i; $("movie-slider").value=i; $("movie-month").textContent="🗓️ "+movieLabel(i);
+    if(!movieMap || !movieBird || movieBird.src!==movieSrc) return Promise.resolve();
+    const frame=++movieFrame, layer=ready || movieLayerFor(movieBird, i);
+    if(!ready) layer.addTo(movieMap);
+    $("movie-wait").hidden=false;
+    return new Promise(res=>{
+        let done=false;
+        const finish=()=>{
+            if(done) return; done=true;
+            if(frame===movieFrame){  // still the newest picture: cross-fade
+                const old=movieLayer; movieLayer=layer;
+                layer.setOpacity(1); $("movie-wait").hidden=true;
+                if(old && old!==layer){ old.setOpacity(0); setTimeout(()=>movieMap.removeLayer(old), 700); }
+            }else setTimeout(()=>movieMap.removeLayer(layer), 0);  // you already moved on (a moment later: Leaflet is still busy with this layer's "load")
+            res();
+        };
+        if(layer.cqReady) finish();
+        else{ layer.once("load", finish); setTimeout(finish, 6000); }
+    });
+}
+async function toggleMoviePlay(){
+    if(moviePlaying){ stopMovie(); return; }
+    if(!movieMap){ initMovie(); await sleep(300); }
+    moviePlaying=true; $("movie-play").textContent="⏸️ Pause";
+    const run=++movieRun;
+    while(moviePlaying && run===movieRun){
+        const next=movieAt%movieFrames()+1, bird=movieBird;
+        const pre = bird && bird.src===movieSrc ? movieLayerFor(bird, next).addTo(movieMap) : null;  // 🎞️ load the next one while this one shows
+        await sleep(MOVIE_FRAME_MS[movieSrc]);
+        if(!moviePlaying || run!==movieRun || bird!==movieBird){ if(pre) movieMap.removeLayer(pre); if(moviePlaying && run===movieRun) continue; break; }
+        await showMovieAt(next, pre);
+    }
+}
+function stopMovie(){ moviePlaying=false; movieRun++; $("movie-play").textContent="▶️ Play"; }
+function watchMovie(){  // from the 🍂 migration strip: play the first bird on the move (those come from iNaturalist)
+    $("movie").scrollIntoView({behavior:"smooth", block:"center"});
+    setMovieSource("inat");
+    const sel=$("movie-bird"); sel.value=sel.options[0].value;
+    stopMovie(); movieBird=null;
+    if(!movieMap) initMovie(); else pickMovieBird(sel.value);
+    setTimeout(toggleMoviePlay, 600);
+}
+$("movie-source").addEventListener("click", e=>{ const c=e.target.closest("[data-src]"); if(c) setMovieSource(c.dataset.src); });
+$("movie-bird").addEventListener("change", e=>{ stopMovie(); pickMovieBird(e.target.value); });
+$("movie-slider").addEventListener("input", e=>{ stopMovie(); showMovieAt(Number(e.target.value)); });
+$("movie-stars").addEventListener("click", async e=>{
+    const b=e.target.closest("[data-movie]"); if(!b) return;
+    stopMovie();
+    if(!movieValueFor(b.dataset.movie)) setMovieSource("inat");  // (every star has an eBird map, but just in case)
+    $("movie-bird").value=movieValueFor(b.dataset.movie);
+    if(!movieMap) initMovie(); else await pickMovieBird($("movie-bird").value);
+    toggleMoviePlay();
+});
+
 // ---------- weather ----------
 const WX={0:"☀️ Clear",1:"🌤️ Mostly clear",2:"⛅ Partly cloudy",3:"☁️ Cloudy",45:"🌫️ Foggy",48:"🌫️ Foggy",51:"🌦️ Drizzle",53:"🌦️ Drizzle",55:"🌦️ Drizzle",61:"🌧️ Rain",63:"🌧️ Rain",65:"🌧️ Heavy rain",71:"🌨️ Snow",73:"🌨️ Snow",75:"🌨️ Snow",80:"🌦️ Showers",81:"🌦️ Showers",82:"⛈️ Heavy showers",95:"⛈️ Thunderstorm",96:"⛈️ Thunderstorm",99:"⛈️ Thunderstorm"};
 function clock(iso){ const [h,m]=iso.split("T")[1].split(":").map(Number); return `${(h%12)||12}:${String(m).padStart(2,"0")} ${h<12?"AM":"PM"}`; }
@@ -800,6 +1074,43 @@ function seenWhen(date){  // "2026-11-05" → "Seen 2 days ago (Nov 5)": people 
     return `Seen ${ago} (${d.toLocaleDateString("en-US",{month:"short",day:"numeric"})})`;
 }
 let birdMap=null, mapLayer=null, rangeCircle=null, mapState={lat:32.78,lng:-96.97,days:7,bookOnly:false}, lastSightings=null;
+// 📍 Our place: the rough spot a grown-up shared in 👪 Manage Accounts (or Dallas–Fort Worth). Kids can't change it.
+let ourPlace=null, placeFor=null;
+async function loadPlace(){
+    try{ ourPlace=await getJSON("/api/place"); }catch(e){ return; }
+    placeFor=account ? account.username : "";
+    const moved=ourPlace.lat!==mapState.lat || ourPlace.lng!==mapState.lng;
+    mapState.lat=ourPlace.lat; mapState.lng=ourPlace.lng;
+    $("map-place").textContent = ourPlace.shared ? "📍 Within 50 miles of you" : "📍 Dallas–Fort Worth (a grown-up can share your location in 👪 Manage Accounts)";
+    $("events-from").textContent = ourPlace.shared ? "📍 Distances from your area" : "📍 Distances from Dallas–Fort Worth";
+    renderEvents();
+    loadWeather(ourPlace.lat, ourPlace.lng);
+    if(birdMap && moved){
+        birdMap.setView([mapState.lat,mapState.lng],9); loadSightings(); applyMonthOrder();  // 🗺️ the map moves too
+        dailyPick={}; showDailyBird();  // 🐦 a Bird of the Day from the new place
+        loadHotspots();  // 🏞️🚨 the best park and wow-birds near the new place
+    }
+    loadMigration();  // 🦆 birds arriving and leaving near the (new) place
+    markMovieYou();   // 🎬 the "📍 You" dot on the Migration Movie
+}
+// 📍 Once a grown-up has shared the location, it updates itself when the device moves (Hana, Dec 13: no update button).
+// Only in browsers where a grown-up already clicked "Allow": kids are never asked, and other browsers do nothing.
+let placePermWatched=false;
+async function autoPlace(){
+    if(!ourPlace || !ourPlace.shared || !navigator.geolocation || !navigator.permissions) return;
+    let perm;
+    try{ perm=await navigator.permissions.query({name:"geolocation"}); }catch(e){ return; }
+    if(!placePermWatched){  // if a grown-up says "Allow" later (or the browser is slow to say so), update right then
+        placePermWatched=true;
+        perm.addEventListener("change", ()=>{ if(perm.state==="granted") autoPlace(); });
+    }
+    if(perm.state!=="granted") return;
+    navigator.geolocation.getCurrentPosition(async p=>{
+        const d=await postJSON("/api/place/refresh",{lat:p.coords.latitude, lng:p.coords.longitude});
+        if(d && d.moved) loadPlace();
+    }, ()=>{}, {timeout:20000, maximumAge:600000});
+}
+setInterval(()=>{ if(!document.hidden) autoPlace(); }, 30*60000);  // every 30 minutes while the page is open
 function initMap(){
     if(!window.L){ $("map-status").textContent="Map library didn't load (offline?)"; return; }
     birdMap=L.map("bird-map",{scrollWheelZoom:false}).setView([mapState.lat,mapState.lng],9);
@@ -810,16 +1121,7 @@ function initMap(){
         mapState.days=Number(ch.dataset.days); loadSightings();
     }));
     $("book-only-chip").addEventListener("click",e=>{ mapState.bookOnly=!mapState.bookOnly; e.currentTarget.classList.toggle("on",mapState.bookOnly); drawSightings(); });
-    $("near-me-chip").addEventListener("click",()=>{
-        if(!navigator.geolocation){ $("map-status").textContent="This browser can't share location."; return; }
-        $("map-status").textContent="Finding you…";
-        navigator.geolocation.getCurrentPosition(p=>{
-            mapState.lat=+p.coords.latitude.toFixed(3); mapState.lng=+p.coords.longitude.toFixed(3);
-            $("near-me-chip").classList.add("on"); birdMap.setView([mapState.lat,mapState.lng],10);
-            loadSightings(); loadWeather(mapState.lat,mapState.lng);
-        },()=>{ $("map-status").textContent="Location not shared — showing Dallas–Fort Worth."; });
-    });
-    loadSightings();
+    loadSightings(); loadHotspots();
     // Check for new sightings every 10 seconds, but only while the Welcome page is on screen
     setInterval(()=>{ if(!document.hidden && $("tab-welcome").classList.contains("active")) loadSightings(true); }, MAP_REFRESH_MS);
 }
@@ -841,7 +1143,7 @@ function showMapUpdated(){
     const when={1:"today",7:"this week",30:"this month"}[d.days];
     const shown=d.sightings.filter(s=>!mapState.bookOnly||s.bird_id).length - (d.extra_count||0);
     const extra=d.extra_count ? ` + ${d.extra_count} more Bird Book birds` : "";
-    $("map-status").textContent=`${d.total.toLocaleString()} bird sightings ${when} within ${d.radius_km} km · showing ${shown} newest${extra} · updated ${new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit", second:"2-digit"})}`;
+    $("map-status").textContent=`${d.total.toLocaleString()} bird sightings ${when} within ${Math.round(d.radius_km/1.609)} miles · showing ${shown} newest${extra} · updated ${new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit", second:"2-digit"})}`;
 }
 // Map pins: a teal pin with the bird's cartoon face for Bird Book birds, a smaller gray "?" pin for every other bird.
 // Each kind of pin is drawn once as an image and reused.
@@ -886,6 +1188,88 @@ function drawSightings(){
     $("top-list").innerHTML=d.top.map((t,i)=>`<li class="${t.bird_id?"book":""}">${i+1}. ${t.bird_id?esc(birdById[t.bird_id].emoji)+" ":""}${esc(t.name)} <b style="float:right;">${t.count}</b>
         <div class="top-bar" style="width:${Math.round(t.count/max*100)}%;"></div></li>`).join("") || "<li>No sightings yet — be the first!</li>";
 }
+
+// ---------- 🏞️ Best park this week + 🚨 Wow-bird nearby (Hana's picks, Dec 13) ----------
+// The server works them out from this week's iNaturalist sightings within 50 miles (see /api/hotspots).
+// The best park gets a green outline on the map, and each wow-bird gets an orange ★ pin.
+let hotspots=null, hotspotLayer=null, wowMarkers=[], parkShape=null, hotspotsRetry=null;
+async function loadHotspots(){
+    const box=$("hotspots");
+    clearTimeout(hotspotsRetry);
+    try{
+        const d=await getJSON("/api/hotspots");
+        if(d.loading){
+            box.innerHTML=`<div class="hot-card quiet">🔎 Pip is looking for this week's best park and any wow-birds…</div>`; box.hidden=false;
+            hotspotsRetry=setTimeout(loadHotspots, 20000); return;
+        }
+        hotspots=d; renderHotspots(); drawHotspots();
+    }catch(e){ box.hidden=true; }
+}
+function renderHotspots(){
+    const d=hotspots, park=d.parks[0], month=MONTH_NAMES[new Date().getMonth()];
+    const parkHtml = park ? `<div class="hot-card park"><h3>🏞️ Best park this week</h3>
+            <button class="hot-name" type="button" onclick="showPark()">${esc(park.name)}</button>
+            <p class="small"><b>${park.kinds} kinds of birds</b> seen there this week · ${park.miles} miles away</p>
+            <div class="park-birds">${park.birds.slice(0,6).map(b=>`<span>${b.bird_id && birdById[b.bird_id] ? "⭐ " : ""}${esc(b.name)}</span>`).join("")}${park.kinds>6 ? `<span>+${park.kinds-6} more</span>` : ""}</div>
+            ${d.parks.length>1 ? `<p class="small">Also busy: ${d.parks.slice(1).map(p=>`<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.name)}</a> (${p.kinds})`).join(", ")}</p>` : ""}
+        </div>`
+        : `<div class="hot-card quiet">🏞️ No park stands out this week yet. Check back in a few days!</div>`;
+    const wowHtml = d.wow.length ? d.wow.map((w,i)=>`<div class="hot-card wow">
+            ${w.photo ? `<img class="wow-photo" src="${esc(w.photo.replace("/square.","/small."))}" alt="${esc(w.name)}">` : ""}
+            <div><h3>🚨 Wow-bird nearby!</h3>
+            <button class="hot-name" type="button" onclick="showWow(${i})">${esc(w.name)}</button>
+            <p class="small">${w.why==="rare" ? `Hardly ever seen within ${d.radius_miles} miles of you!`
+                : `Usually not here in ${month}.${w.best_month ? ` It's seen most in ${esc(w.best_month)}.` : ""}`}</p>
+            <p class="small">📅 ${esc(seenWhen(w.date))}${w.miles!=null ? ` · ${w.miles} miles away` : " · exact spot hidden to keep it safe"}</p></div>
+        </div>`).join("")
+        : `<div class="hot-card quiet">🔭 No wow-birds near you this week. Keep your eyes open: maybe <b>you</b> will find one!</div>`;
+    $("hotspots").innerHTML=parkHtml+wowHtml; $("hotspots").hidden=false;
+}
+let wowIcon=null;
+function wowPinIcon(){  // an orange pin with a white star
+    if(!wowIcon){
+        const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120"><path d="M50,117 C50,117 10,72 10,44 A40,40 0 1 1 90,44 C90,72 50,117 50,117 Z" fill="#f97316" stroke="#1e293b" stroke-width="5" stroke-linejoin="round"/>`
+            +`<polygon points="50,18 58,36 78,38 63,52 67,72 50,62 33,72 37,52 22,38 42,36" fill="#fff" stroke="#1e293b" stroke-width="3" stroke-linejoin="round"/></svg>`;
+        wowIcon=L.icon({iconUrl:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg), iconSize:[40,48], iconAnchor:[20,48], popupAnchor:[0,-44]});
+    }
+    return wowIcon;
+}
+function drawHotspots(){
+    if(!birdMap || !hotspots) return;
+    if(!hotspotLayer) hotspotLayer=L.layerGroup().addTo(birdMap);
+    hotspotLayer.clearLayers(); wowMarkers=[]; parkShape=null;
+    const park=hotspots.parks[0];
+    if(park){
+        const popup=`<div class="map-popup"><b>🏞️ ${esc(park.name)}</b><br>Best park this week: ${park.kinds} kinds of birds<br>
+            <a href="${esc(park.link)}" target="_blank" rel="noopener">See it on iNaturalist ↗</a></div>`;
+        parkShape = park.outline
+            ? L.geoJSON(park.outline, {style:{color:"#16a34a", weight:3, fillColor:"#4ade80", fillOpacity:0.25}})
+            : L.circle([park.lat, park.lng], {radius:800, color:"#16a34a", weight:3, fillColor:"#4ade80", fillOpacity:0.25});
+        parkShape.bindPopup(popup).bindTooltip("🏞️ Best park this week").addTo(hotspotLayer);
+    }
+    hotspots.wow.forEach((w,i)=>{
+        if(w.lat==null) return;
+        wowMarkers[i]=L.marker([w.lat, w.lng], {icon:wowPinIcon(), zIndexOffset:1000, title:w.name, alt:w.name})
+            .bindPopup(`<div class="map-popup">${w.photo?`<img src="${esc(w.photo.replace("/square.","/small."))}" alt="">`:""}
+                <b>🚨 Wow-bird: ${esc(w.name)}</b><br>📅 ${esc(seenWhen(w.date))}<br><span style="font-size:0.75em;color:#64748b;">${esc(w.credit)}</span><br>
+                <a href="${esc(w.link)}" target="_blank" rel="noopener">See it on iNaturalist ↗</a></div>`).addTo(hotspotLayer);
+    });
+}
+function showPark(){
+    if(!parkShape) return;
+    $("bird-map").scrollIntoView({behavior:"smooth", block:"center"});
+    const b=parkShape.getBounds();
+    birdMap.flyToBounds(b, {maxZoom:14, padding:[30,30]});
+    birdMap.once("moveend", ()=>parkShape.openPopup(b.getCenter()));
+}
+function showWow(i){
+    const w=hotspots.wow[i], m=wowMarkers[i];
+    if(!m){ window.open(w.link, "_blank", "noopener"); return; }  // its exact spot is hidden: show the sighting instead
+    $("bird-map").scrollIntoView({behavior:"smooth", block:"center"});
+    birdMap.flyTo(m.getLatLng(), 13);
+    birdMap.once("moveend", ()=>m.openPopup());
+}
+setInterval(()=>{ if(!document.hidden && birdMap) loadHotspots(); }, 30*60000);  // new this week? (the server checks every 3 hours)
 
 // ---------- chat (text is inserted safely, never as HTML) ----------
 function addChatMsg(text, cls){ const c=$("chat-container"), div=document.createElement("div"); div.className="chat-msg "+cls; div.textContent=text; c.appendChild(div); c.scrollTop=c.scrollHeight; return div; }
@@ -1197,15 +1581,19 @@ async function loadSeason(bird, boxId){
     try{
         const d=await getJSON("/api/season?bird="+bird.id);
         if(!d.months) throw new Error();
+        if(d.by_place && Math.max(...d.months)<=0){  // 📍 nobody near you has posted one (it still stays in the book)
+            box.innerHTML=`📅 Nobody has reported one ${esc(d.where)} yet, but it stays in the Bird Book so you can learn about it!`;
+            return;
+        }
         const max=Math.max(1,...d.months), now=new Date().getMonth(), best=d.months.indexOf(Math.max(...d.months));
         const bars=d.months.map((v,i)=>{ const h=Math.max(2,Math.round(v/max*30)); return `<rect x="${i*16+2}" y="${32-h}" width="12" height="${h}" rx="2" fill="${i===now?"#f59e0b":"#5eead4"}"/><text x="${i*16+8}" y="43" font-size="8" text-anchor="middle" fill="#64748b">${MONTHS[i]}</text>`; }).join("");
         const names=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-        box.innerHTML=`📅 Easiest to spot in Texas: <b>${names[best]}</b><svg viewBox="0 0 194 44">${bars}</svg>`;
+        box.innerHTML=`📅 Easiest to spot ${esc(d.where||"in Texas")}: <b>${names[best]}</b><svg viewBox="0 0 194 44">${bars}</svg>`;
     }catch(e){ box.textContent="📅 season chart unavailable"; }
 }
 
 // ---------- "most seen this month" order for the Bird Book and the checklist ----------
-// The server ranks the birds by how much people see them in Texas this month, so the order changes by itself each month.
+// The server ranks the birds by how much people see them near our place this month, so the order changes by itself each month.
 let monthOrder=null;
 function sortListsByMonth(){
     if(!monthOrder) return;
@@ -1224,12 +1612,107 @@ async function applyMonthOrder(){
             monthOrder=d.order; sortListsByMonth();
             const top=d.order.slice(0,3).map(id=>birdById[id]?.name).filter(Boolean).join(", ");
             const note = d.personal
-                ? `📅 Sorted by what people see most in Texas in ${d.month}, plus the birds YOU saw most in ${d.month}. Top right now: ${top}.`
-                : `📅 Sorted by what people see most in Texas in ${d.month} (the order updates every month). Top right now: ${top}.`;
+                ? `📅 Sorted by what people see most ${d.where||"in Texas"} in ${d.month}, plus the birds YOU saw most in ${d.month}. Top right now: ${top}.`
+                : `📅 Sorted by what people see most ${d.where||"in Texas"} in ${d.month} (the order updates every month). Top right now: ${top}.`;
             $("month-note").textContent=note; $("month-note-checklist").textContent=note;
         }
         if(!d.complete) setTimeout(applyMonthOrder, 15000);  // some birds' data is still loading
+        renderHunt();
     }catch(e){}
+}
+
+// ---------- 🤔 "I saw a bird, but I don't know what it is" (top of ✅ Checklist) ----------
+const mysteryAnswers={size:null, colors:[], doing:null};
+function toggleMystery(){ const box=$("mystery-box"); box.hidden=!box.hidden; }
+function openBookBird(id){  // 📖 jump to one bird's Bird Book page (by searching its name)
+    openTab("book");
+    $("book-search").value=birdById[id].name; bookFilter.q=birdById[id].name; bookPage=0; applyBookFilter();
+    setTimeout(()=>$("card-"+id)?.scrollIntoView({behavior:"smooth", block:"center"}), 100);
+}
+document.addEventListener("click", e=>{
+    const chip=e.target.closest(".mystery-pick .chip"); if(!chip) return;
+    const row=chip.parentElement, q=row.dataset.q, v=chip.dataset.v;
+    if(row.dataset.many){  // colors: tap as many as you like
+        const on=!chip.classList.contains("on"); chip.classList.toggle("on", on);
+        mysteryAnswers[q]=on ? [...mysteryAnswers[q], v] : mysteryAnswers[q].filter(x=>x!==v);
+    }else{  // tap again to un-pick
+        const on=!chip.classList.contains("on");
+        row.querySelectorAll(".chip").forEach(c=>c.classList.remove("on")); chip.classList.toggle("on", on);
+        mysteryAnswers[q]=on ? v : null;
+    }
+});
+async function guessMystery(){
+    const out=$("mystery-result");
+    if(!mysteryAnswers.size || !mysteryAnswers.colors.length){
+        out.innerHTML='<p class="small">🐦 Pip needs at least the size (question 1) and one color (question 2).</p>'; return;
+    }
+    $("mystery-go").disabled=true; out.innerHTML='<p class="small">🤔 Pip is thinking…</p>';
+    const d=await postJSON("/api/describe_id", {...mysteryAnswers, notes:$("mystery-notes").value, mode});
+    $("mystery-go").disabled=false;
+    if(!d.matches || !d.matches.length){  // Hana's words for when Pip can't tell
+        out.innerHTML=`<p>🐦 ${d.error ? esc(d.error)+" " : ""}Sorry, I couldn't figure that one out. Could you please try that again?
+            Maybe look through the <a href="#" onclick="openTab('book');return false;">📖 Bird Book</a> for something close.</p>`;
+        return;
+    }
+    out.innerHTML=`<p><b>🐦 Pip thinks it might be…</b></p>`+d.matches.map((m,i)=>{
+        const b=m.bird_id && birdById[m.bird_id];
+        const more = b ? `${spotButton(b)} <button class="mini-btn" type="button" onclick="openBookBird('${b.id}')">📖 See it in the Bird Book</button>`
+            : `<a class="mini-btn" target="_blank" rel="noopener" href="https://www.allaboutbirds.org/guide/${encodeURIComponent(m.name.replace(/ /g,"_"))}">All About Birds ↗</a>
+               <button class="mini-btn" type="button" data-name="${esc(m.name)}" onclick="askPipAbout(this.dataset.name)">💬 Ask Pip about it</button>`;
+        return `<div class="mystery-match">${b ? birdFace(b) : '<span class="bird-face" style="display:grid;place-items:center;font-size:1.6rem;">❓</span>'}
+            <div><b>${i+1}. ${esc(m.name)}</b>${m.near ? ` <span class="small">· people see it ${esc(d.where)} now</span>` : ""}
+            ${m.why ? `<p class="small">✅ ${esc(m.why)}</p>` : ""}${m.check ? `<p class="small">🔍 To be sure: ${esc(m.check)}</p>` : ""}
+            ${b ? "" : '<p class="small">This one isn\'t in our Bird Book yet.</p>'}<div>${more}</div></div></div>`;
+    }).join("")+`<p class="small">Not it? Change your answers and ask again!</p>`;
+}
+
+// ---------- 🎯 Treasure Hunt (in 💬 Ask Pip) ----------
+// Pip picks 5 birds that people see a lot near you this month and that you haven't spotted yet.
+// The hunt stays the same all month (saved in this browser) until you finish it or tap 🔄 New hunt.
+const HUNT_SIZE=5;
+const HUNT_WHERE={backyard:"🏡 Look in yards, parks and near bird feeders.", water:"💧 Look near ponds, lakes and rivers.",
+                  open:"🌾 Look over fields, roadsides and up in the sky.", night:"🌙 Listen at dusk or after dark."};
+function huntTag(){ const n=new Date(); return n.getFullYear()+"-"+(n.getMonth()+1)+"@"+(ourPlace ? ourPlace.lat+","+ourPlace.lng : "dfw"); }
+function pickHunt(){
+    const pool=(monthOrder||[]).filter(id=>birdById[id] && !checkedSet.has(id)).slice(0,20);  // the 20 most-seen you still need
+    const hunt={tag:huntTag(), ids:shuffle(pool).slice(0,HUNT_SIZE)};
+    save("chirpquest_hunt", hunt);
+    return hunt;
+}
+function newHunt(){ pickHunt(); renderHunt(); }
+function renderHunt(){
+    const list=$("hunt-list"); if(!list || !monthOrder || !allBirds.length) return;
+    let hunt=store("chirpquest_hunt", null);
+    if(!hunt || hunt.tag!==huntTag() || !hunt.ids.some(id=>birdById[id])) hunt=pickHunt();
+    const ids=hunt.ids.filter(id=>birdById[id]), found=ids.filter(id=>checkedSet.has(id)).length;
+    const near=ourPlace && ourPlace.shared ? "near you" : "around Dallas–Fort Worth";
+    if(!ids.length){
+        $("hunt-intro").textContent=`🏆 Wow! You've already spotted all the birds people see most ${near} this month. Try again next month!`;
+        list.innerHTML=""; return;
+    }
+    $("hunt-intro").textContent = found===ids.length
+        ? `🏆 You found all ${ids.length}! Pip is so proud of you. Tap 🔄 New hunt for more treasure.`
+        : `Pip hid ${ids.length} birds that people are seeing ${near} this month. Can you find them? Found ${found} of ${ids.length}.`;
+    list.innerHTML=ids.map(id=>{
+        const b=birdById[id], got=checkedSet.has(id);
+        return `<div class="hunt-item${got?" found":""}">${birdFace(b)}<div><b>${got?"✅ ":""}${esc(b.name)}</b>
+            <p class="small">${HUNT_WHERE[b.habitat]||"👀 Keep your eyes open!"}</p>
+            ${got ? '<span class="small">Found it! 🎉</span>'
+                  : `<button class="mini-btn" type="button" onclick="huntHint('${id}')">💬 Pip's hint</button><button class="mini-btn" type="button" onclick="huntFound('${id}')">✅ Found it!</button>`}
+        </div></div>`;
+    }).join("");
+}
+function huntHint(id){
+    askPip(`Treasure hunt! Give me 3 short tips for finding a ${birdById[id].name} this month: where to look, what it sounds like, and the best time of day.`);
+    $("chat-container").scrollIntoView({behavior:"smooth", block:"center"});
+}
+async function huntFound(id){
+    const was=store("chirpquest_hunt", {ids:[]}).ids.filter(i=>checkedSet.has(i)).length;
+    const ok = mode==="normal" ? await addSighting(id) : await setSpotted(id, true);  // Pip still checks it makes sense
+    if(!ok) return;
+    renderHunt();
+    const ids=store("chirpquest_hunt", {ids:[]}).ids;
+    if(ids.length && ids.every(i=>checkedSet.has(i)) && was<ids.length) pipCheer("You found every bird in the Treasure Hunt! 🏆🎉");
 }
 
 // ---------- checklist ----------
@@ -1253,6 +1736,7 @@ function renderChecklist(){
     });
     sortListsByMonth();
     updateChecklistProgress();
+    renderHunt();
 }
 async function setSpotted(id, on){  // 🎬 Demo only
     if(on){  // 🧐 Pip checks the bird isn't too off the charts for this month
@@ -1269,6 +1753,7 @@ async function setSpotted(id, on){  // 🎬 Demo only
 function showSpotted(id, on){
     $("label-"+id)?.classList.toggle("checked",on); $("card-"+id)?.classList.toggle("spotted",on);
     updateChecklistProgress();
+    renderHunt();  // 🎯 the Treasure Hunt ticks it off too
 }
 async function addSighting(id){  // 💾 Normal only: one more sighting, saved to your account
     const d=await postJSON("/api/sighting",{bird_id:id});
@@ -1401,7 +1886,7 @@ async function identifyPhoto(){
         const conf=Math.max(0,Math.min(100,Number(d.confidence)||0));
         box.innerHTML=`<h3>${book?esc(book.emoji)+" ":"🐦 "}It looks like a ${esc(d.name)}!</h3>${meter(conf,`Pip is ${conf}% sure`)}
             <p><b>🔎 Clues:</b> ${esc(d.clues)}</p><p><b>💡 Fun fact:</b> ${esc(d.fun_fact)}</p>
-            <p>${d.north_texas_count?`📍 Lives in North Texas — seen ${d.north_texas_count.toLocaleString()} times near DFW.`:"🧳 Not on the North Texas list — a rare visitor, or a bird from somewhere else!"} ${askBtn(d.name)}</p>
+            <p>${d.north_texas_count?`📍 Lives ${d.where||"near DFW"}: seen ${d.north_texas_count.toLocaleString()} times.`:`🧳 Hardly ever seen ${d.where||"near DFW"}: a rare visitor, or a bird from somewhere else!`} ${askBtn(d.name)}</p>
             ${book?`<p>This bird is in your Bird Book! ${spotButton(book)} <button class="mini-btn" type="button" onclick="openResearch('${book.id}')">🔎 Research this bird</button></p>`:""}
             <p class="small">AI can make mistakes — check the Bird Book to compare field marks!</p>`;
     }catch(e){ box.innerHTML="<h3>Oops!</h3><p>Pip couldn't reach the AI. Try again!</p>"; }
@@ -2427,36 +2912,15 @@ async function parentCountAction(btn){
 }
 
 // ---------- 📰 Events & News: bird walks and bird news near you ----------
-// The server sends each event's place; this page works out how far away it is, so 📍 Near me never leaves here.
-const EVENT_TOWNS={Plano:[33.0198,-96.6989], Allen:[33.1032,-96.6706], Arlington:[32.7357,-97.1081], Carrollton:[32.9756,-96.89],
-    "Cedar Hill":[32.5885,-96.9561], Dallas:[32.7767,-96.797], Denton:[33.2148,-97.1331], "Fort Worth":[32.7555,-97.3308],
-    Frisco:[33.1507,-96.8236], Garland:[32.9126,-96.6389], "Grand Prairie":[32.7459,-96.9978], Irving:[32.814,-96.9489],
-    Lewisville:[33.0462,-96.9942], McKinney:[33.1972,-96.6398], Mesquite:[32.7668,-96.5992], Prosper:[33.2362,-96.8011],
-    Richardson:[32.9483,-96.7299], Wylie:[33.0151,-96.5389]};
-let eventsData=null, newsLoaded=false, nearMe=null, eventsWhere=store("chirpquest_events_town","Plano");
-if(!EVENT_TOWNS[eventsWhere]) eventsWhere="Plano";
+// Distances are measured from 📍 our place, the rough spot a grown-up shared (kids don't pick a town; Hana, Dec 13).
+let eventsData=null, newsLoaded=false;
 function milesBetween(a, b){
     const r=x=>x*Math.PI/180, h=Math.sin(r(b[0]-a[0])/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(r(b[1]-a[1])/2)**2;
     return 2*3958.8*Math.asin(Math.sqrt(h));
 }
 function initEvents(){
-    const sel=$("events-place");
-    sel.innerHTML=Object.keys(EVENT_TOWNS).map(t=>`<option>${t}</option>`).join("")+'<option value="near">📍 Near me</option>';
-    sel.value=eventsWhere;
-    sel.addEventListener("change",()=>{
-        if(sel.value==="near") return useNearMe();
-        eventsWhere=sel.value; save("chirpquest_events_town", eventsWhere); renderEvents();
-    });
-    $("events-near-me").addEventListener("click", useNearMe);
     $("events-miles").addEventListener("change", renderEvents);
     $("events-kids").addEventListener("change", renderEvents);
-}
-function useNearMe(){
-    const back=()=>{ $("events-place").value=eventsWhere; };
-    if(!navigator.geolocation){ back(); return showToast("📍 This browser can't share its location. Pick a town instead."); }
-    navigator.geolocation.getCurrentPosition(p=>{
-        nearMe=[p.coords.latitude, p.coords.longitude]; eventsWhere="near"; $("events-place").value="near"; renderEvents();
-    }, ()=>{ back(); showToast("📍 Couldn't get your location. Pick a town instead."); }, {timeout:10000});
 }
 async function loadEvents(){
     if(!eventsData){
@@ -2468,7 +2932,7 @@ async function loadEvents(){
 }
 function renderEvents(){
     if(!eventsData) return;
-    const from=eventsWhere==="near" && nearMe ? nearMe : EVENT_TOWNS[eventsWhere] || EVENT_TOWNS.Plano;
+    const from=ourPlace ? [ourPlace.lat, ourPlace.lng] : [mapState.lat, mapState.lng];
     const max=Number($("events-miles").value), kidsOnly=$("events-kids").checked;
     const list=eventsData.map(e=>({...e, miles:milesBetween(from,[e.lat,e.lng])})).filter(e=>e.miles<=max && (!kidsOnly || e.kids));
     $("events-list").innerHTML = list.map(e=>{
@@ -2479,7 +2943,8 @@ function renderEvents(){
                 <span class="small">🕗 ${esc(e.time)} · 📍 ${esc(e.place)}, ${esc(e.town)} · about ${plural(Math.round(e.miles),"mile")} away</span>
                 <span class="small">${e.kids?"👨‍👩‍👧 Family & kids · ":""}${e.regular?"🔁 A regular monthly walk: check the page before you go · ":""}<a href="${esc(e.link)}" target="_blank" rel="noopener">See the event ↗</a></span>
             </div></div>`;
-    }).join("") || `<p class="muted">No bird events ${max>1000 ? "found" : `within ${max} miles`}${kidsOnly?" for families":""}. Try a bigger distance!</p>`;
+    }).join("") || `<p class="muted">No bird events ${max>1000 ? "found" : `within ${max} miles`}${kidsOnly?" for families":""}. Try a bigger distance!
+        (ChirpQuest only knows events around Dallas–Fort Worth so far.)</p>`;
 }
 async function loadNews(){
     newsLoaded=true;
@@ -2533,8 +2998,8 @@ async function loadResearch(id){
             ${card("🍽️","What it eats","eats")}
             ${card("🪺","Where it nests","nests")}
             ${card("💚","How it's doing in the wild","status")}
-            ${card("📅","When to see it in Texas","when",`<div class="season" id="research-season"></div>`)}
-            ${card("🗺️","Seen near DFW lately","recent",d.points.length ? `<div class="research-map" id="research-map"></div>` : "")}
+            ${card("📅",`When to see it ${d.near||"in Texas"}`,"when",`<div class="season" id="research-season"></div>`)}
+            ${card("🗺️",`Seen ${d.near||"near DFW"} lately`,"recent",d.points.length ? `<div class="research-map" id="research-map"></div>` : "")}
         </div>
         ${d.tips.length ? `<h3 class="events-head">🧐 Pip's tips for finding one</h3><ul>${d.tips.map(t=>`<li>${esc(t.text)} ${srcLink(t.src, d)}</li>`).join("")}</ul>` : ""}
         <h3 class="events-head">💬 Ask Pip more</h3>
@@ -2567,7 +3032,7 @@ async function loadResearch(id){
     if(f.when) loadSeason(bird, "research-season");
     if(researchMap){ researchMap.remove(); researchMap=null; }
     if(d.points.length && window.L){
-        researchMap=L.map("research-map",{scrollWheelZoom:false}).setView([32.78,-96.97], 8);
+        researchMap=L.map("research-map",{scrollWheelZoom:false}).setView([mapState.lat, mapState.lng], 8);  // 📍 our place
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:'&copy; OpenStreetMap contributors · sightings © iNaturalist users'}).addTo(researchMap);
         d.points.forEach(pt=>L.circleMarker([pt.lat,pt.lng],{radius:5,color:"#0f766e",fillColor:"#14b8a6",fillOpacity:0.8,weight:1}).bindPopup(`${esc(d.name)} · ${esc(pt.date)}`).addTo(researchMap));
     }
@@ -2592,7 +3057,7 @@ document.addEventListener("DOMContentLoaded", async ()=>{
         for(const [id, prefix] of [["history-pip-now","histPip"],["chat-pip","chatPip"],["photo-pip","photoPip"],["count-pip","countPip"]])
             if($(id)) $(id).innerHTML=m.svg.replaceAll("pipHead",prefix+"Head").replaceAll("pipBodyClip",prefix+"BodyClip");
     }catch(e){}
-    loadFacts(); loadVideos(); loadWeather(32.78,-96.97); loadHoliday();
+    loadFacts(); loadVideos(); loadHoliday();
     try{
         allBirds=await getJSON("/api/birds");
         allBirds.forEach(b=>birdById[b.id]=b);
@@ -2600,8 +3065,11 @@ document.addEventListener("DOMContentLoaded", async ()=>{
         showDailyBird();
         renderBook(); renderChecklist(); initDrawTab(); applyMonthOrder();
     }catch(e){ console.error("Error loading birds:",e); }
+    await loadPlace();  // 📍 the shared place (weather + map start there)
+    autoPlace();        // ...and if the device moved, it updates itself
     initMap();  // after birds load, so pins can show Bird Book emojis
-    initEvents(); refreshCount(); initResearch();  // 📰 town picker · 🐦 LIVE label · 🔎 bird picker
+    renderMovieBirds(); startMovieWatch();  // 🎬 the Migration Movie
+    initEvents(); refreshCount(); initResearch();  // 📰 distance filters · 🐦 LIVE label · 🔎 bird picker
     const startTab=location.hash.slice(1);
     if(startTab && $("tab-"+startTab)) openTab(startTab);
 });

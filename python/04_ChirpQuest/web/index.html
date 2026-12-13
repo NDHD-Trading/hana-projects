@@ -26,6 +26,20 @@
         </div>
     </div>
 </div>
+<div id="join-nudge" class="modal-back" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="join-title" style="text-align:center;position:relative;">
+        <button class="modal-x" type="button" onclick="closeJoin()" aria-label="Close and keep playing in Demo mode">✕</button>
+        <img src="/favicon.svg" alt="Pip the Cockatiel" width="76" height="76" style="display:block;margin:0 auto;"><!-- Pip's face (Hana, Dec 13) -->
+        <h2 id="join-title" style="margin:6px 0;">Having fun with the birds?</h2>
+        <p>Join the ChirpQuest community! A free account <b>saves</b> your sightings, badges and streaks, so they're still
+            there next time. <b>Ask a grown-up</b> before you make one.</p>
+        <div class="acct-actions">
+            <button class="big-btn" type="button" onclick="closeJoin('signup')">✨ Make a free account</button>
+            <button class="link-btn" type="button" onclick="closeJoin('login')">I already have one: log in</button>
+            <button class="link-btn" type="button" onclick="closeJoin()">No thanks, keep playing in 🎬 Demo</button>
+        </div>
+    </div>
+</div>
 <div id="screen-lock" class="modal-back times-up" hidden>
     <div class="modal-card" role="alertdialog" aria-labelledby="lock-title" style="text-align:center;">
         <p style="font-size:3em;margin:0;">🔒</p>
@@ -79,8 +93,6 @@
             <div class="mode-bar">
                 <span class="small" id="mode-note"></span>
                 <span class="time-chip" id="time-left" hidden></span>
-                <label class="age-pick" title="Pip talks to match your age, and younger kids get easier quiz questions. Saved only in this browser.">🎂 Age
-                    <select id="age-pick"><option value="">Pick</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option value="13">13+</option></select></label>
                 <button class="mini-btn" id="account-btn" type="button">👤 Log in</button>
                 <div class="mode-switch" role="group" aria-label="Website mode">
                     <button data-mode="demo" title="No account needed. Badges & Bird of the Day reset every time you refresh">🎬 Demo</button>
@@ -99,6 +111,8 @@
                         </div>
                         <div class="banner-photo" id="banner-photo"></div>
                     </div>
+                    <!-- 🦆 Migration alert: birds arriving and leaving near you this month (Hana, Dec 13) -->
+                    <div class="migration-banner" id="migration" hidden></div>
                     <h1 style="color:#0f766e;margin-top:0;">Welcome to ChirpQuest! 🐦</h1>
                     <p class="muted">Explore <b id="bird-count">32</b> North Texas birds with real photos, live sightings, cartoons, games and an AI bird buddy.</p>
 
@@ -138,8 +152,10 @@
                             <button class="chip on" data-days="7">This week</button>
                             <button class="chip" data-days="30">This month</button>
                             <button class="chip" id="book-only-chip">⭐ Bird Book birds only</button>
-                            <button class="chip" id="near-me-chip">📍 Near me</button>
+                            <span class="small" id="map-place"></span>
                         </div>
+                        <!-- 🏞️ Best park this week + 🚨 Wow-bird nearby (Hana's picks, Dec 13) -->
+                        <div class="hotspots" id="hotspots" hidden></div>
                         <div class="map-grid">
                             <div id="bird-map"></div>
                             <div>
@@ -148,6 +164,35 @@
                                 <p class="small">📍 Pins with a bird face are Bird Book birds; gray <b>?</b> pins are other birds. Tap any pin to see the photo. ⭐ Orange bars = in your Bird Book. Every pin is a real sighting someone photographed and shared on iNaturalist.</p>
                             </div>
                         </div>
+                    </div>
+
+                    <!-- 🎬 Migration Movie (Hana, Dec 13): where people saw one bird, month by month, drawn by iNaturalist -->
+                    <div class="card movie-wrap" id="movie">
+                        <h2>🎬 Migration Movie <span class="small" style="margin-left:auto;">watch a bird travel through the year</span></h2>
+                        <!-- 🧮 eBird maps (Hana, Dec 13): only when ebird_maps.py has made the pictures on this computer -->
+                        <div class="map-controls" id="movie-source" hidden>
+                            <span class="small">Map:</span>
+                            <button class="chip" type="button" data-src="ebird">🧮 How many there are (eBird)</button>
+                            <button class="chip" type="button" data-src="inat">📍 Where people saw it (iNaturalist)</button>
+                        </div>
+                        <div class="map-controls">
+                            <label class="small">Bird: <select id="movie-bird" class="mini-input" style="width:auto;max-width:100%;"></select></label>
+                            <span class="small">🌟 Big travelers:</span>
+                            <span id="movie-stars" class="movie-stars"></span>
+                        </div>
+                        <div class="movie-stage">
+                            <div id="movie-map"></div>
+                            <div class="movie-month" id="movie-month">January</div>
+                            <div class="movie-wait" id="movie-wait" hidden>⏳ Drawing…</div>
+                        </div>
+                        <div class="movie-player">
+                            <button class="sound-btn" type="button" id="movie-play" onclick="toggleMoviePlay()">▶️ Play</button>
+                            <div class="movie-slider">
+                                <input type="range" id="movie-slider" min="1" max="12" step="1" value="1" aria-label="Month">
+                                <div class="movie-ticks"><span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span><span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span></div>
+                            </div>
+                        </div>
+                        <p class="small" id="movie-note" style="margin:8px 0 0;"></p>
                     </div>
                 </div>
             </section>
@@ -171,13 +216,20 @@
                         <button class="chat-send-btn" id="send-btn" type="button" onclick="sendChatMessage()">Send</button>
                     </div>
                 </div>
+                <!-- 🎯 Treasure Hunt: Pip picks birds people see near you this month that you haven't spotted yet -->
+                <div class="box hunt-box">
+                    <h2 class="tab-title">🎯 Treasure Hunt</h2>
+                    <p class="muted" id="hunt-intro">Pip is picking birds for your hunt…</p>
+                    <div id="hunt-list" class="hunt-list"></div>
+                    <div class="row"><button class="mini-btn" type="button" onclick="newHunt()">🔄 New hunt</button></div>
+                </div>
             </section>
 
             <!-- BIRD BOOK -->
             <section id="tab-book" class="tab-content">
                 <div class="box">
                     <h2 class="tab-title">📖 North Texas Field Guide (<span class="bird-total">32</span> Species)</h2>
-                    <p class="muted">Cartoon drawings with real Creative-Commons photos. Tap a picture to switch between them. 📅 shows the months people spot each bird in Texas.</p>
+                    <p class="muted">Cartoon drawings with real Creative-Commons photos. Tap a picture to switch between them. 📅 shows the months people spot each bird near you (within 50 miles).</p>
                     <div class="book-tools">
                         <input id="book-search" class="search-input" placeholder="🔍 Search birds… (try 'red' or 'owl')">
                         <button class="chip on" data-habitat="all">All</button>
@@ -340,6 +392,46 @@
             <section id="tab-checklist" class="tab-content">
                 <div class="box">
                     <h2 class="tab-title">✅ North Texas Bird Log & Checklist</h2>
+                    <!-- 🤔 Hana's idea (Dec 13), like Merlin's step-by-step ID: answer a few questions and Pip guesses -->
+                    <button class="mini-btn mystery-btn" type="button" id="mystery-open" onclick="toggleMystery()">🤔 I saw a bird, but I don't know what it is</button>
+                    <div class="mystery-box" id="mystery-box" hidden>
+                        <p class="small" style="margin-top:0;">Answer a few questions and Pip will guess. (Pip already knows the month and the birds people see near you.)</p>
+                        <p class="mystery-q">1. How big was it?</p>
+                        <div class="row mystery-pick" data-q="size">
+                            <button class="chip" type="button" data-v="tiny">🐝 Tiny (hummingbird)</button>
+                            <button class="chip" type="button" data-v="small">🐦 Small (sparrow)</button>
+                            <button class="chip" type="button" data-v="medium">🐦‍⬛ Medium (robin)</button>
+                            <button class="chip" type="button" data-v="large">🦅 Large (crow)</button>
+                            <button class="chip" type="button" data-v="huge">🦢 Huge (goose or heron)</button>
+                        </div>
+                        <p class="mystery-q">2. What colors did you see? <span class="small">(tap all that fit)</span></p>
+                        <div class="row mystery-pick" data-q="colors" data-many="1">
+                            <button class="chip" type="button" data-v="black"><i class="swatch" style="background:#1e293b"></i>Black</button>
+                            <button class="chip" type="button" data-v="gray"><i class="swatch" style="background:#94a3b8"></i>Gray</button>
+                            <button class="chip" type="button" data-v="white"><i class="swatch" style="background:#fff"></i>White</button>
+                            <button class="chip" type="button" data-v="brown"><i class="swatch" style="background:#92400e"></i>Brown</button>
+                            <button class="chip" type="button" data-v="buff/tan"><i class="swatch" style="background:#e7c9a0"></i>Tan</button>
+                            <button class="chip" type="button" data-v="red"><i class="swatch" style="background:#dc2626"></i>Red</button>
+                            <button class="chip" type="button" data-v="orange"><i class="swatch" style="background:#f97316"></i>Orange</button>
+                            <button class="chip" type="button" data-v="yellow"><i class="swatch" style="background:#facc15"></i>Yellow</button>
+                            <button class="chip" type="button" data-v="olive/green"><i class="swatch" style="background:#65a30d"></i>Green</button>
+                            <button class="chip" type="button" data-v="blue"><i class="swatch" style="background:#2563eb"></i>Blue</button>
+                        </div>
+                        <p class="mystery-q">3. What was it doing?</p>
+                        <div class="row mystery-pick" data-q="doing">
+                            <button class="chip" type="button" data-v="feeder">🌻 At a feeder</button>
+                            <button class="chip" type="button" data-v="ground">🌱 On the ground</button>
+                            <button class="chip" type="button" data-v="tree">🌳 In a tree or bush</button>
+                            <button class="chip" type="button" data-v="wire">⚡ On a fence or wire</button>
+                            <button class="chip" type="button" data-v="swimming">🦆 Swimming</button>
+                            <button class="chip" type="button" data-v="wading">🦩 Wading in water</button>
+                            <button class="chip" type="button" data-v="flying">☁️ Flying or soaring</button>
+                        </div>
+                        <p class="mystery-q">4. Anything else? <span class="small">(optional, like "it had a pointy crest" or "it wagged its tail")</span></p>
+                        <input type="text" id="mystery-notes" class="search-input" maxlength="150" placeholder="Something special you noticed…">
+                        <div class="row" style="margin-top:10px;"><button class="mini-btn" type="button" id="mystery-go" onclick="guessMystery()">🐦 Ask Pip!</button></div>
+                        <div id="mystery-result"></div>
+                    </div>
                     <p class="muted"><span id="checklist-help"></span> <b id="checklist-count">0</b> / <span class="bird-total">32</span> different birds spotted<span id="checklist-sightings"></span>.</p>
                     <p class="small" id="month-note-checklist" style="margin:0;"></p>
                     <div class="progress-bar-outer"><div class="progress-bar-inner" id="checklist-progress-bar" style="width:0%;"></div></div>
@@ -397,8 +489,7 @@
                     <p class="muted">Real bird walks, bird counts and nature programs near you, plus bird news Pip picked for kids.
                         Always go with a grown-up, and check the event's page before you go!</p>
                     <div class="events-bar">
-                        <label class="small">📍 Near <select id="events-place" class="mini-input"></select></label>
-                        <button class="chip" id="events-near-me" type="button">📍 Near me</button>
+                        <span class="small" id="events-from">📍 Distances from Dallas–Fort Worth</span>
                         <label class="small">within <select id="events-miles" class="mini-input" style="width:auto;">
                             <option value="15">15 miles</option><option value="30">30 miles</option><option value="60" selected>60 miles</option><option value="9999">any distance</option></select></label>
                         <label class="small"><input type="checkbox" id="events-kids"> 👨‍👩‍👧 Family & kids only</label>
@@ -409,7 +500,7 @@
                     <div class="events-list" id="news-list">Loading…</div>
                     <p class="small">Events from <a href="https://www.audubon.org/events?state=Texas" target="_blank" rel="noopener">audubon.org</a>
                         and <a href="https://www.heardmuseum.org/second-saturday-bird-walks/" target="_blank" rel="noopener">heardmuseum.org</a> ·
-                        news from Google News, picked by Pip · 📍 Near me stays on your computer.</p>
+                        news from Google News, picked by Pip · 📍 a grown-up can share your location in 👪 Manage Accounts.</p>
                 </div>
             </section>
 

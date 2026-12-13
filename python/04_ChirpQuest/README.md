@@ -144,6 +144,11 @@ To add a bird, add one entry to `TEXAS_BIRDS`: its iNaturalist scientific name, 
 
 **Gemini models** (`GEMINI_MODELS`) are tried in order: `gemini-3.6-flash` (about 3 s), then `gemini-3.1-flash-lite` (about 1 s), then `gemini-3.5-flash-lite` (about 1 s), and last `gemini-3.8-flash` (the newest, but it didn't answer within 40 s when timed on Nov 8). If one is busy (503), gone (404) or slow, the next one is tried. Pip's chat and Photo ID use these. Quick jobs (checking a Bird Count message, picking news, the background fact writer) use the fast `FAST_MODELS` (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-flash-lite-latest`, then `gemini-3.6-flash`; each model has its own free limit). When the saved facts are missing or over 12 hours old, the fact writer can use up the free per-minute limit for about a minute, so Pip may say "try again in a minute".
 
+Look at the Ferrari website. Looks very professional, clean, and would be useful for Making it easy to move through ChirpQuest 
+
+Links in the bird news: some of them are not related to birds, and most of the links, when I want to read them, take me to this pop-up that says you can't access this thing until you're 13. Let's take this information in a way where kids can read it too. 
+
+
 **Pip's backup answers** (`FALLBACKS`, written by Hana) are used when Gemini can't answer, picked by what went wrong: 😵 *something went wrong* (Google busy, internet trouble): "Something ruffled my feathers…", "I have to go grab some of my bird books…"; 🤔 *Pip didn't understand* (gibberish like "asdfgh" never even goes to Gemini, or Gemini sent back nothing): "Could you chirp it out loud and clear?", "Could you try re-chirping that message?"; 😴 *out of free uses* (429 on every model): "Pip isn't feeling very well…", "I'm going on a little vacation…", "time for me to sleep", "I need some flock time!". A plain "hi" still gets a real hello.
 
 **Being polite to iNaturalist:** every iNaturalist request goes through `inat_get()`, which sends at most one request per second (iNaturalist asks apps to stay around 60 a minute) and waits and retries if iNaturalist answers "429 too many requests". Background jobs pause 1.5 s between calls so the map stays fast. Season data is saved to `season_cache.json` (git-ignored) for 30 days, so restarting the website doesn't download it all again.
@@ -176,6 +181,29 @@ All three share the same `.env`.
 
 ### 🎯 Next up (updated Nov 14, 2026)
 
+**⭐ FIRST ON THE LIST: 🗺️ eBird migration maps in the 🎬 Migration Movie** *(Hana, Dec 13, 2026)*
+- **What:** eBird Status & Trends has the best migration maps there are: for every week of the year, how many of a bird there probably are in each square of the map (worked out by Cornell's computers from millions of eBird checklists). Unlike our iNaturalist movie, they aren't fooled by "lots of people looking here". They'd be a second way to watch the 🎬 Migration Movie.
+- **Cost:** free for non-commercial use (checked Dec 13). Selling things with it, or a company using it, needs Cornell's written OK first.
+- **Steps:**
+  - ✅ *Steps 1–3 done Dec 13, 2026.* Hana got the key with her Cornell Lab account (the same one as her Merlin app). It's in `.env` as `EBIRDST_ACCESS_KEY` and was tested: it lists the Ruby-throated Hummingbird's files, including the weekly map we need (`2023/rthhum/weekly/rthhum_abundance_median_27km_2023.tif`, data version 2023).
+  - ⏰ **The key EXPIRES on June 11, 2027.** Before then, sign in at <https://ebird.org/st/request> and get a new one (then change it in `.env`).
+  - ✅ *Steps 4–9 built Dec 13, 2026.* The 🎬 Migration Movie has a **Map:** switch: **🧮 How many there are (eBird)** (the default) or **📍 Where people saw it (iNaturalist)**. In eBird mode the slider goes by week (52 steps, "Week of Jul 12"), and ▶️ Play shows about 2 weeks a second. Switching keeps the same bird and time of year. The credit is under the map and in the map's corner. The 🍂 migration strip's movie link uses iNaturalist (its birds come from iNaturalist).
+    - **22 birds** (Hana's picks): the 6 🌟 Big travelers, plus birds that migrate through Texas in big numbers kids will notice: Scissor-tailed Flycatcher, Painted Bunting, Indigo Bunting, Cedar Waxwing, American White Pelican, Sandhill Crane, Snow Goose, Turkey Vulture, Cliff Swallow, Western Kingbird, Dickcissel, Cattle Egret, Blue-winged Teal, Northern Shoveler, Yellow-rumped Warbler and Harris's Sparrow. (Hana may change the list later: edit `BIRDS` in `ebird_maps.py`.)
+    - **To make the pictures:** `python ebird_maps.py`. It downloads each bird's weekly 27 km map (about 1–6 MB each, 46 MB in all) into `ebird_maps/raw/`, then makes 52 see-through PNGs per bird in `ebird_maps/png/` (15 MB). It needs `numpy`, `tifffile` and `pillow` (`pip install numpy tifffile pillow`). It turns eBird's Equal Earth map into a web map with its own math, so no big map library is needed.
+    - ⚠️ `ebird_maps/` is **git-ignored** (eBird's terms don't let us share the data). So a fresh copy from GitHub has no eBird maps until someone runs `python ebird_maps.py` with a key. Until then the movie just shows the iNaturalist map, with no switch.
+    - Full citation: Fink, D., T. Auer, A. Johnston, M. Strimas-Mackey, S. Ligocki, O. Robinson, W. Hochachka, L. Jaromczyk, C. Crowley, K. Dunham, A. Stillman, C. Davis, M. Stokowski, P. Sharma, V. Pantoja, D. Burgin, P. Crowe, M. Bell, S. Ray, I. Davies, V. Ruiz-Gutierrez, C. Wood, A. Rodewald. 2024. eBird Status and Trends, Data Version: 2023; Released: 2025. Cornell Lab of Ornithology, Ithaca, New York. <https://doi.org/10.2173/WZTW8903>
+    - Still to do: only **step 10** (each year, get the new version and run the script again; change `VERSION` in `ebird_maps.py`).
+  1. **Ask a parent** (Hana is doing this). A grown-up decides and does steps 2 and 3.
+  2. **Get the free access key.** Sign in to an eBird account (or make one), then fill out the request form at <https://ebird.org/st/request>. Say it's for a kids' educational website, not to make money. The key comes right away. Read the terms of use on that page first.
+  3. **Keep the key secret:** put it **only in `.env`** as `EBIRDST_ACCESS_KEY=...`, never in the code or on GitHub (same rule as the Gemini keys).
+  4. **Pick the birds.** Start small, with the 6 🌟 Big travelers (Ruby-throated Hummingbird, Purple Martin, Mississippi Kite, Upland Sandpiper, Dark-eyed Junco, Barn Swallow). Add more later.
+  5. **Download the maps.** For each bird, download the **weekly abundance** map at the **27 km** size (the smallest files; plenty for a map of all of North America). This can be a small Python script that uses eBird's download API with the key, or the `ebirdst` program for R. Save them in a folder that is **not** uploaded to GitHub (add it to `.gitignore`), because the terms don't let us share the data files themselves.
+  6. **Turn them into pictures.** Each download is a GeoTIFF with 52 weeks in it, drawn on a different kind of world map (Equal Earth). A Python script (with the `rasterio` library) turns each week into a see-through PNG picture that fits our Leaflet map: light yellow = a few birds, dark purple = lots. That's 52 pictures per bird, made once and saved, so the website stays fast.
+  7. **Show them in the 🎬 Migration Movie.** Add a switch above the map: **"📍 Where people saw it (iNaturalist)"** / **"🧮 How many there are (eBird)"**. In eBird mode the slider goes by **week** (52 steps) instead of by month, and each step lays that week's picture on the map.
+  8. **Give credit.** Under the map, whenever eBird maps show: "Maps: eBird Status and Trends, Cornell Lab of Ornithology" with a link, plus the full citation in this README.
+  9. **Test it** on a practice copy first (like all new features), then show Hana before it goes on the real website.
+  10. **Once a year,** eBird puts out a new version of the maps. Download the new ones and make the pictures again.
+
 **🔥 Fix first: from the 💡 idea box** *(Nov 6–7, 2026: Hana testing from about an hour away, plus ideas from other people, mostly typed in by Hana)*
 - **🖼️ Icons on other devices:**
   - 🧪 *Built Nov 8; test it on an Apple device.* The browser tab's icon wasn't Pip's face there; it showed the iNaturalist bird. ChirpQuest only had an SVG icon, which Apple's Safari doesn't use, so it now has a picture one too (`chirpquest_icon.png`).
@@ -190,6 +218,8 @@ All three share the same `.env`.
 - **📍 Sightings map dates:** ✅ *Fixed Nov 8.* A sighting checked "today" had been seen about two days earlier. Pins now say "Seen 2 days ago (Nov 5)", and the **Today** button no longer includes yesterday. (People often post sightings days later, and **This week** shows the last 7 days.)
 - **✏️ Draw Birds picker:** ✅ *Fixed Nov 8.* The bird list was way too long. There's now a search box that forgives small typos, and the birds people see most this month come first.
 - **📺 YouTube didn't work at the other location.** 🧪 *Improved Nov 8; test it there.* The cause isn't known yet. Video frames now send YouTube the information its embeds can rely on, and every video has a "Watch on YouTube" link. If that network blocks YouTube, the link won't help either, so then show a friendly message.
+
+Update all sections to utilize the new features added. For example, the demo section and other sections that would love to use location by place but currently aren't utilizing that ability 
 
 **🚨🚨🚨 TOP PRIORITY: 🧹 Code cleanup. A VERY, VERY, VERY, VERY, VERY, VERY, VERY, VERY, VERY MAJOR THING! 🚨🚨🚨** *(added Nov 3, 2026; made top priority Nov 6, 2026)*
 - **Do this before anything else on this list.** Make the code as short as possible with **exactly the same features and no changes for the user at all**. More important than fewer lines: changes that make ChirpQuest **faster and more efficient**.
@@ -251,7 +281,7 @@ All three share the same `.env`.
 **✅ Fix time limits** *(added and fixed Nov 14, 2026)*
 - Hana's note: "Fix time limits". The minutes weren't being counted, so the clock never ran out. The Nov 13 code cleanup made the once-a-minute check-in arrive as a "how much is left?" question instead of "count this minute" (`getJSON` dropped its second part). Now each minute counts again, the chip counts down ("⏱️ 1 min left today"), and the ⏰ Time's up screen shows when it runs out. Tested on a test copy.
 
-**7. 🗺️ ChirpQuest for more places** *(added Oct 30, 2026)*
+**7. 🗺️ ChirpQuest for more places** *(added Oct 30, 2026; Dec 13: replaced by #19, all of North America)*
 - Make ChirpQuest for all of Texas, not just North Texas. This could help kids all Texas-wide.
 - OR make it for all states, and you can select your state, which helps kids all across the United States.
 
@@ -285,6 +315,17 @@ All three share the same `.env`.
 
 **15. 🗺️ Seasonal bird migration map** *(added Nov 6, 2026)*
 - Make a **migration pattern map** that shows where birds go in each season. It would sit alongside the live bird sightings map.
+- 🔬 *Research, Dec 13 (no code yet).* How to draw it ourselves from iNaturalist data:
+  - iNaturalist's free map pictures ("tiles") can be **filtered by bird and by month**: `https://api.inaturalist.org/v1/heatmap/{z}/{x}/{y}.png?taxon_id=…&month=…`. Also `/v1/grid/` (colored squares) and `/v1/taxon_ranges/{taxon_id}/…` (the bird's range map). Tested: the Eastern Kingbird map is almost empty in January and full across the East in July.
+  - Plan: a Leaflet map of North America with a bird picker, a **Jan → Dec slider** and a ▶️ Play button. Each month swaps the iNaturalist heatmap layer, so you watch the bird fly north and south (a computer-drawn "migration movie"). Our `place_season` month data could add a "when it's near you" bar under it.
+  - Catch: more dots also means more people (cities, spring birding), not just more birds. The map says "where people saw it", not "how many birds".
+  - A fancier option later: eBird Status & Trends weekly abundance maps (the best migration maps there are). They need a free access key, Cornell's terms (non-commercial, with credit), and processing big map files ahead of time.
+- ✅ *Built Dec 13: the 🎬 Migration Movie.* It's on the 🏠 Welcome page, under the Live Bird Map.
+  - Pick a bird (the birds on the move near you come first, then the whole Bird Book), or tap a 🌟 Big traveler (Ruby-throated Hummingbird, Purple Martin, Mississippi Kite, Upland Sandpiper, Dark-eyed Junco, Barn Swallow).
+  - ▶️ Play runs January → December, about 1.4 seconds a month, and loops. The slider jumps to any month. The months fade into each other, and a "📍 You" dot shows our place.
+  - The pictures come straight from iNaturalist (only sightings other people agreed on). The map is only made when you scroll down to it, and it stops playing when you leave the Welcome page.
+  - The 🍂 "Birds on the move" strip has a "🎬 Watch them travel in the Migration Movie" link that plays the first bird on the move.
+  - 💲 *eBird map pricing (checked Dec 13, not built):* the Status & Trends access key is **free** and comes right away for non-commercial use. Selling things or a company using it needs Cornell's written OK first. The maps come as big map files (3, 9 or 27 km squares, 52 weeks) for the R program, not ready-made map pictures, so we'd have to turn them into pictures ourselves. Every page that shows them must credit "eBird Status and Trends, Cornell Lab of Ornithology".
 
 **16. 📌 The side menu follows you** *(added Nov 6, 2026)*
 - ✅ *Built Nov 14.* When you scroll far down a page, the side menu now **follows you** (it sticks to the top of the screen, and on short screens it can scroll by itself). Clicking a section while scrolled down opens that section at its top.
@@ -296,9 +337,79 @@ All three share the same `.env`.
 **18. 🌍 More languages!** *(added Nov 14, 2026)*
 - More languages! For people around the world.
 
+**19. 🌎 ChirpQuest for all of North America** *(decided Dec 13, 2026; this replaces #7)*
+- **Location: a grown-up says yes, kids never pick.** In 👪 **Manage Accounts** (behind the parent password) there's a **📍 Share this device's location** button. The browser asks "Allow location?", and ChirpQuest saves only a **rough spot** (blurred by about 5 miles, for privacy). That family's kids then use it. There's no state picker, and kids can't change it.
+  - If the location is **outside North America**, ChirpQuest says no (politely).
+  - **It updates itself** (Hana, Dec 13: no "update" or "reshare" button). Once a grown-up has said yes, the place moves along with the device, checked when the page opens and every 30 minutes (`autoPlace()` → `/api/place/refresh`). It only happens in a browser where a grown-up already clicked "Allow", so kids are never asked. A family kid's device keeps their family's place up to date. The 👑 team's place only moves from the computer running ChirpQuest, so a visitor far away can't move it. Manage Accounts just shows "✅ On" and a **Stop sharing** button.
+  - Until a parent shares a location, ChirpQuest uses **Dallas–Fort Worth**.
+- **By place:** the season data and the "birds by place" order use the sightings within **50 miles** of the shared spot, not the state.
+- **No bird is ever taken out of the Bird Book.** Even birds you'll never see in your state stay in, so kids still get to learn about them. *(Hana first had a rule to hide birds nobody near you reported for a month, then changed her mind.)*
+- **Sightings are always kept.**
+- **Lots more birds**, including non-native ones that are now common, like the **Monk Parakeet** and the **European Starling**. A new bird shows a **real photo until its cartoon is made**.
+- **🗺️ A bird information tab** with lots of facts, starting with a **chart of every state (and province) and its state bird**.
+- ✅ **Built Dec 13, 2026** (tested on a test copy with made-up accounts):
+  - **📍 Location** in 👪 Manage Accounts (`/api/parent/place`, `our_place()`, `in_north_america()`): saved rounded to 0.1° (about 5–7 miles). A family parent's place is for their family's kids; the 👑 team's place is for everyone else and 🎬 Demo. The live map, the weather and 📰 Events distances start from it. The kids' **📍 Near me** buttons (map and Events) and the Events town picker are gone, because kids don't pick places. *(Hawaii counts as North America, since it's a US state. Ask Hana if she wants that.)*
+  - **📅 Birds by place** (`place_season()`, `season_for()`): for each place, 13 iNaturalist questions get every bird species seen within 50 miles in each month, saved in `season_places.json` for 30 days (git-ignored). This now drives the Bird Book and Checklist order, every Bird Book card's season chart ("Easiest to spot near you"), 🔎 Research ("When to see it near you", "Seen near you lately"), 🐦 Bird of the Day, 📷 Photo ID ("Lives near you") and Pip's sighting check. If a place has hardly any sightings, it looks 250 km out instead. Until a new place finishes downloading (about 20 seconds), the Texas data is used. Test: 404 species near Toronto, 452 near DFW.
+  - **🧐 Pip's sighting check by place:** a bird reported fewer than 10 times *ever* within 50 miles counts as "hardly ever seen near you" (a few lost visitors don't make it a local bird), unless at least 3 people reported one nearby in the last 30 days (Hana's rule).
+  - **🎂 Age is set by parents** in 👪 Manage Accounts (🎂 Age button for each kid: 6 to 13+), not picked at the top of the page. It counts in 💾 Normal mode; 🎬 Demo has no age.
+  - **🐦 Join ChirpQuest card:** once per browser, after 10 minutes in 🎬 Demo, a friendly card says a free account saves your sightings and badges, and to ask a grown-up first. Close it with ✕ or "No thanks" and keep playing in Demo; it never comes back. Logged-in kids never see it.
+
+**20. 💡 Features from other bird websites** *(researched Dec 13, 2026: Merlin, eBird, Audubon, BirdCast, FeederWatch, Larkwire, BirdNET, Journey North, Bird Academy, Seek, Audubon's climate tool)*
+- **Upgrades to things ChirpQuest already has** (Hana's picks):
+  - ✅ *Built Dec 13 (see #19).* **📅 Season chart by place:** 🔎 Research's "when to see it in Texas" chart goes by the 50 miles around you, and every Bird Book card's 12-month chart does too (like eBird's bar charts).
+  - ✅ *Built Dec 13.* **🗺️ Sightings map:** add **🏞️ Best park this week** (where the most birds are being seen) and **🚨 Wow-bird nearby!** alerts for rare birds (like eBird's hotspots and rare bird alerts). Cards above the 🗺️ Live Bird Map (`/api/hotspots`, worked out in the background and kept for 3 hours per place):
+    - **🏞️ Best park this week:** the park with the most *kinds* of birds in this week's newest (up to 1,000) iNaturalist sightings within 50 miles, plus 2 more busy parks. Only parks count (iNaturalist's "Open Space" places, or small places with a park-ish name like Lake, Preserve, Refuge, Nature, Trail...). Counties, cities and big areas don't. Tap its name: the map flies there and draws the park's outline in green. Tested: near DFW, Play Frisco – Boyd Park, LLELA and Clear Creek; near New York, Central Park, Prospect Park and Jamaica Bay.
+    - **🚨 Wow-bird nearby!** (up to 3): a bird seen this week (that other people agreed on) that's **hardly ever seen near you** (common in fewer than 3 months of the year), or here **in the wrong season** (this month has under 2% of its best month, the same rule as Pip's sighting check). Escaped pets and farm birds don't count. Each gets an orange ★ pin; tap its name to fly to it. If nothing is unusual: "No wow-birds near you this week. Keep your eyes open: maybe *you* will find one!" Tested: a MacGillivray's Warbler in New York, a Red-shouldered Hawk in Vancouver, a Short-eared Owl in Mexico City.
+  - ✅ *Built Dec 13.* **🦢 Migration on the home screen:** a strip under Pip's banner on 🏠 Welcome (`/api/migration`, `migration_now()`).
+    - **🛬 Arriving in (month)** and **🛫 Leaving soon:** up to 5 birds each, worked out from the birds-by-place data (50 miles). Bird Book birds show their face and open their Bird Book page.
+    - With 6 or more birds on the move, the title becomes "🦆 Migration alert! Lots of birds are on the move near you".
+    - The **BirdCast migration map** link stays on **all year** (Hana, Dec 13). During BirdCast's live seasons (Mar 1–Jun 15 and Aug 1–Nov 15) it says "See tonight's live migration map". The rest of the year it says when the map goes live again; until then you can replay past nights on it. BirdCast only covers the lower 48 US states, so places far south (like Mexico City) don't get the link. When no birds are arriving or leaving, the strip still shows ("🏡 Migration is quiet") with the map link. Our own migration map (#15) is still to do.
+    - Add `?date=2027-04-20` to the address to preview any day, like the holiday banner.
+    - The rules (tested on DFW, Toronto, Montreal, New York, Vancouver and Mexico City data), so only real migrants show:
+      - Arriving: its share of all bird sightings at least doubles from last month, and the real number of sightings goes up by half or more. Leaving soon: the same, but going down next month.
+      - It needs 15+ sightings that month, and at least 1 in 1,000 of all sightings. One lost rarity that everyone went to photograph doesn't count (like the Painted Bunting in New York in December).
+      - It has to be seen in 3+ months of the year.
+      - It has to nearly disappear in some months: its rarest month is under 15% of its busiest. Birds that stay all year (like Downy Woodpeckers) don't count, even though people photograph them less in spring.
+    - Examples: DFW in April → Scissor-tailed Flycatcher, Western Kingbird arriving. Toronto in December → Common Goldeneye, Snowy Owl arriving. Toronto in April → Dark-eyed Junco and Bufflehead leaving.
+  - ✅ *Fixed Dec 13 (Hana).* **📍 Bird of the Day and the map follow the location.** When the place moves, the map re-centers and reloads its sightings, and a new Bird of the Day is picked from the birds near the new place. While a new place's birds are still downloading, Bird of the Day says "near DFW" and picks again 20 seconds later. Bird of the Day now skips birds seen in fewer than 3 months of the year (New York's data had 29 "Gray-breasted Martins", a tropical bird that was probably mislabeled Purple Martins).
+  - ✅ *Fixed Dec 13 (Hana).* **🎬 Demo logs you out.** Switching from 💾 Normal to 🎬 Demo (or opening the page in Demo) logs the kid out, so their name no longer shows at the top. The login cookie is also only sent when it changes (`SESSION_REFRESH_EACH_REQUEST=False`); before, a slow request could put the old login back after logging out. A login now lasts 30 days from logging in.
+  - **🎵 Sound quiz → matching game:** match each song to its picture of sound (spectrogram), like Bird Song Hero.
+  - **📷 Photo ID → 🔊 Sound ID:** "Who's singing?" Record a bird and Pip guesses it (like Merlin and BirdNET). Test how accurate it is first.
+  - ✅ *Built Dec 13.* **💬 Ask Pip → 🎯 Treasure Hunt:** a box under the chat. Pip picks 5 birds from the 20 that people see most near you this month that you haven't spotted yet. Each one has a where-to-look tip, a **💬 Pip's hint** button (asks Pip in the chat) and a **✅ Found it!** button (adds it to your checklist; Pip's sighting check still applies). The hunt stays the same all month (saved in the browser as `chirpquest_hunt`) until you tap **🔄 New hunt**, and it changes if the place moves. Finding all 5 gets a Pip cheer. (The ❄️/☀️ visitor labels are left out because they're only true for Texas.)
+  - **🏆 Prizes → 🛂 Bird Passport:** a stamp for every state or province where you spot a bird.
+  - **🐦 Bird Count → 🌸 First-of-Spring race:** who spots the first hummingbird (or Purple Martin) of spring, with a map of spring moving north (like Journey North). Best to build before spring.
+- **New ideas** (ChirpQuest doesn't have anything like these yet):
+  - ✅ *Built Dec 13 (Hana's version, in ✅ Checklist).* **🤔 "I saw a bird, but I don't know what it is"** (like Merlin's Step-by-step). A button at the top of the Checklist opens 4 questions:
+    1. How big? (hummingbird → goose)
+    2. What colors? (tap all that fit)
+    3. What was it doing? (feeder, ground, tree, fence/wire, swimming, wading, flying)
+    4. Anything else? (optional, 150 letters)
+
+    Pip (`/api/describe_id`, Gemini) suggests up to 3 birds, leaning on the birds people report within 50 miles this month. Each guess shows why it fits, one thing to check, and **Mark as spotted** / **📖 See it in the Bird Book** (or All About Birds and Ask Pip for birds not in the Bird Book yet). Guesses Pip scores below 40/100 are dropped. When nothing fits (or it isn't a bird, like "four legs and fur"), Pip says: "Sorry, I couldn't figure that one out. Could you please try that again? Maybe look through the 📖 Bird Book for something close."
+
+    Tested near Toronto in December: red with a crest at a feeder → Northern Cardinal; blue/white/black and loud → Blue Jay; small and brown on the ground → Dark-eyed Junco.
+  - **🎲 Printable Bird Bingo:** a bingo card made from the birds near *you* in *this month*. Print it and take it to the park.
+  - **🍽️ My Feeder:** log what food you put out and which birds came (like FeederWatch's feeder tool).
+  - **💡 Lights Out mission** badge: turn off lights on big migration nights so birds don't crash into windows (from BirdCast).
+  - **🌡️ "Will my bird still live here when I grow up?":** a simple kid version of Audubon's climate maps.
+  - **📆 Monthly challenges** like "December: spot 3 kinds of ducks" (like Seek). These go with #12 Major ChirpQuest Events.
+  - **🧳 Trip Mode** *(later, close to the end; not everyone goes on trips often)*: "I'm going to Florida!" Pip makes a practice pack of the birds you'll probably see there and quizzes you on the ones you keep missing (like Larkwire and Merlin's Bird Packs).
+
+**21. 🩺 Bird Vet** *(added Dec 13, 2026)*
+- A tab for when a wild bird, or a pet bird at home, seems sick or hurt. Share photos and describe what it's doing, and ChirpQuest gathers information from different websites to say what it might be.
+- It must always say to call a **real bird vet or a wildlife rehabilitator** for a sick or hurt bird, and never give medicine doses.
+
+**🤖 Move #6 (Train our own AI model) closer to the top.** *(Dec 13, 2026)* Look more closely at how to get our own AI model.
+
+**🎨 Fixed Dec 13, 2026: weird-looking Bird Book cartoons** *(Hana's list)*
+- **Greater Roadrunner** had two crests: now only the one toward the rump, made bigger. **Belted Kingfisher** had two crests: now only the front one (the code's `crest2` option is gone).
+- **Least Sandpiper** and **Wilson's Snipe** had neon green legs: now a dull olive (in real life they're yellowish-green).
+- **Wood Duck**'s crest pointed straight up like a horn: now it sweeps backward (`crest_style: "swept"`). **Killdeer**'s legs were almost invisible: now pinkish-gray. The **herons'** head plume looked like a headband: now it's a stripe above the eye that trails back behind the head.
+- **⏱️ Time limits re-tested** on a test copy: they work. After the last minute the ⏰ Time's up screen appears, it covers the Demo button, the account button and the menu, and sightings and Pip are blocked on the server.
+
 **🛡️ Safety net for crashes** *(built Nov 14, 2026, before the big presentation)*
 - If anything on the server ever breaks, kids now see one of Hana's friendly Pip messages ("Chirp! Something ruffled my feathers...") instead of an "Internal Server Error" page. The real problem is still written in the terminal, so it can be fixed later (`friendly_error()`).
 
 ### 💭 Maybe later
 - **Pip and Gemini when Google is busy:** fixed on Nov 3 with a new key, a backup key and Hana's backup answers. If Pip still gets stuck sometimes, one idea: pause the background fact writer while a kid is chatting.
-- **Season data by place:** the season charts and the "most seen this month" order use all of Texas right now. They could use North Texas only, or wherever 📍 Near me is.
+- **Season data by place:** *(moved up to #19 on Dec 13, 2026: it goes by the parent-shared location, within 50 miles)*

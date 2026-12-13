@@ -109,8 +109,6 @@ button { font-family:inherit; }
 @keyframes budFlap { 0%,100% { transform:rotate(0); } 50% { transform:rotate(68deg); } }
 @media (max-width:640px){ .pip-buddy { width:104px; height:129px; right:8px; bottom:6px; } }
 @media (prefers-reduced-motion:reduce){ .pip-buddy, .pip-buddy * { animation:none !important; transition:none !important; } }
-.age-pick { display:inline-flex; align-items:center; gap:4px; font-weight:bold; font-size:0.76em; color:#0f766e; }
-.age-pick select { font:inherit; color:#0f766e; background:#fff; border:2px solid #99f6e4; border-radius:999px; padding:2px 6px; cursor:pointer; }
 .mode-switch { display:inline-flex; background:#fff; border:2px solid #99f6e4; border-radius:999px; padding:2px; }
 .mode-switch button { border:none; background:transparent; padding:4px 11px; border-radius:999px; font-weight:bold; font-size:0.76em; color:#0f766e; cursor:pointer; }
 .mode-switch button.on { background:#0f766e; color:#fff; }
@@ -264,6 +262,66 @@ button { font-family:inherit; }
 #cq-toast.show { opacity:0.97; transform:translate(-50%,0); pointer-events:auto; }
 #cq-toast button { background:#fbbf24; color:#0f172a; border:none; border-radius:8px; padding:4px 10px; font-weight:bold; cursor:pointer; white-space:nowrap; }
 .chat-suggest { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+/* 🦆 Migration alert (Welcome, under Pip's banner) */
+.migration-banner { background:linear-gradient(135deg,#e0f2fe 0%,#ecfccb 100%); border:3px solid #7dd3fc; border-radius:24px; padding:14px 18px; margin:0 0 18px; }
+.migration-banner h3 { margin:0 0 6px; color:#0369a1; }
+.migration-banner .mig-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; }
+.migration-banner .mig-label { font-weight:bold; margin-right:4px; }
+.mig-bird { display:inline-flex; align-items:center; gap:5px; background:#fff; border-radius:999px; padding:3px 10px 3px 3px; border:2px solid #bae6fd; font-size:.92em; cursor:default; }
+button.mig-bird { cursor:pointer; font:inherit; }
+.mig-bird .bird-face { width:28px; height:28px; }
+.mig-bird.no-face { padding-left:10px; }
+.migration-banner .mig-movie { font:inherit; background:none; border:none; color:#0369a1; text-decoration:underline; cursor:pointer; padding:0; }
+/* 🏞️ Best park this week + 🚨 Wow-bird nearby */
+.hotspots { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:10px; margin:0 0 10px; align-items:start; }
+.hot-card { border-radius:16px; padding:10px 12px; font-size:.92em; }
+.hot-card h3 { margin:0 0 4px; font-size:1em; }
+.hot-card.park { background:#f0fdf4; border:2px solid #86efac; }
+.hot-card.park h3 { color:#15803d; }
+.hot-card.wow { background:#fff7ed; border:2px solid #fdba74; display:flex; gap:10px; align-items:flex-start; }
+.hot-card.wow h3 { color:#c2410c; }
+.hot-card.quiet { background:#f8fafc; border:2px dashed #cbd5e1; }
+.hot-card .wow-photo { width:64px; height:64px; border-radius:12px; object-fit:cover; flex:none; }
+.hot-name { font:inherit; font-weight:bold; background:none; border:none; padding:0; color:#0f766e; text-decoration:underline; cursor:pointer; text-align:left; }
+.hot-card .small { margin:2px 0 0; }
+.park-birds { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.park-birds span { background:#fff; border:1px solid #bbf7d0; border-radius:999px; padding:1px 8px; font-size:.85em; }
+/* 🎬 Migration Movie */
+.movie-wrap { margin-top:18px; }
+.movie-stars { display:inline-flex; flex-wrap:wrap; gap:6px; }
+.movie-stars .chip { display:inline-flex; align-items:center; gap:4px; padding:2px 10px 2px 3px; }
+.movie-stars .bird-face { width:24px; height:24px; }
+.movie-stage { position:relative; }
+#movie-map { height:440px; border-radius:16px; overflow:hidden; border:2px solid #99f6e4; background:#dbeafe; }
+.movie-layer { transition:opacity .6s ease; }
+.movie-month { position:absolute; top:10px; right:12px; z-index:500; background:rgba(255,255,255,.92); color:#0f766e; font-weight:bold;
+               font-size:1.5em; padding:4px 14px; border-radius:14px; box-shadow:0 2px 6px rgba(0,0,0,.15); pointer-events:none; }
+.movie-wait { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); z-index:500; background:rgba(255,255,255,.92);
+              padding:3px 12px; border-radius:12px; font-size:.9em; pointer-events:none; }
+.movie-player { display:flex; align-items:center; gap:14px; margin-top:10px; }
+.movie-player .sound-btn { margin:0; min-width:110px; }
+.movie-slider { flex:1; min-width:0; }
+.movie-slider input { width:100%; accent-color:#14b8a6; margin:0; }
+.movie-ticks { display:flex; justify-content:space-between; font-size:.75em; color:#64748b; padding:0 2px; }
+@media (max-width:700px){ #movie-map { height:320px; } }
+/* 🤔 "I saw a bird, but I don't know what it is" (top of the Checklist) */
+.mystery-btn { font-size:1rem; padding:10px 16px; margin:4px 0 10px; }
+.mystery-box { background:#f0fdfa; border:2px solid #99f6e4; border-radius:20px; padding:16px; margin-bottom:14px; }
+.mystery-q { font-weight:bold; margin:12px 0 6px; }
+.mystery-pick { flex-wrap:wrap; gap:6px; }
+.swatch { display:inline-block; width:12px; height:12px; border-radius:50%; border:1px solid #64748b; margin-right:5px; vertical-align:-1px; }
+.mystery-match { display:flex; gap:10px; align-items:flex-start; background:#fff; border-radius:14px; padding:10px; margin-top:8px; border:2px solid #ccfbf1; }
+.mystery-match .bird-face { width:56px; height:56px; }
+.mystery-match p { margin:3px 0; }
+/* 🎯 Treasure Hunt (under the chat in Ask Pip) */
+.hunt-box { margin-top:20px; }
+.hunt-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px; margin:10px 0; }
+.hunt-item { display:flex; gap:10px; align-items:flex-start; background:#f0fdfa; border:2px dashed #5eead4; border-radius:16px; padding:10px; }
+.hunt-item .bird-face { width:52px; height:52px; }
+.hunt-item.found { background:#fef9c3; border:2px solid #facc15; }
+.hunt-item b { display:block; }
+.hunt-item .small { margin:2px 0 6px; }
+.hunt-item .mini-btn { margin:2px 4px 0 0; }
 
 /* BIRD COUNT + EVENTS & NEWS */
 .nav-new.live { background:#dc2626; animation:floatUpDown 1.6s infinite; }

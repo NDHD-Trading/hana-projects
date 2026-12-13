@@ -13,8 +13,12 @@ __pycache__/
 *.pyc
 # ChirpQuest's saved iNaturalist season data (re-downloaded automatically)
 season_cache.json
+# ChirpQuest's birds by place (each place's sightings by month; also tells roughly where a family lives)
+season_places.json
 # ChirpQuest's saved fun facts (made again automatically)
 fact_cache.json
+# ChirpQuest's eBird Status & Trends maps: eBird's terms don't let us share the data (or pictures made from it) on GitHub
+ebird_maps/
 .ipynb_checkpoints/
 
 # ================= Arduino build output =================
